@@ -89,6 +89,16 @@
           "default": 440,
           "description": "Concert A4 reference frequency in Hz."
         },
+        "safePluginScan": {
+          "type": "boolean",
+          "default": true,
+          "description": "When true, scans VST3 bundles via moduleinfo.json/metadata without invoking LoadLibrary/InitDll on startup (prevents license auth popups)."
+        },
+        "ignoredPlugins": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "List of plugin IDs, filenames, or substrings to permanently skip during native plugin scanning."
+        },
         "pluginPaths": {
           "type": "object",
           "description": "Custom filesystem scan directories per plugin format.",
@@ -100,6 +110,19 @@
             "lv2": { "type": "array", "items": { "type": "string" } },
             "ladspa": { "type": "array", "items": { "type": "string" } },
             "wam2": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "osc": {
+          "type": "object",
+          "description": "Open Sound Control (OSC 1.0 over UDP) inbound and outbound configuration.",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean", "default": true },
+            "listenPort": { "type": "integer", "minimum": 1024, "maximum": 65535, "default": 8000 },
+            "targetHost": { "type": "string", "default": "127.0.0.1" },
+            "targetPort": { "type": "integer", "minimum": 1024, "maximum": 65535, "default": 9000 },
+            "sendNotes": { "type": "boolean", "default": true },
+            "sendClock": { "type": "boolean", "default": true }
           }
         }
       }
@@ -192,7 +215,7 @@
       "properties": {
         "id": { "type": "string", "pattern": "^[a-zA-Z0-9_-]+$" },
         "name": { "type": "string", "minLength": 1, "maxLength": 64 },
-        "kind": { "type": "string", "enum": ["pca", "audio"] },
+        "kind": { "type": "string", "enum": ["pca", "audio", "video"] },
         "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
         "mixer": {
           "type": "object",
@@ -291,6 +314,33 @@
               "gainDb": { "type": "number", "minimum": -48, "maximum": 24, "default": 0 },
               "loop": { "type": "boolean", "default": true }
             }
+          }
+        },
+        "video": {
+          "type": "object",
+          "description": "Audio-reactive and PCA-coupled video synthesizer configuration (for kind='video').",
+          "required": ["engine"],
+          "additionalProperties": false,
+          "properties": {
+            "engine": {
+              "type": "string",
+              "enum": [
+                "ReactionLattice",
+                "KaleidoScope",
+                "OscilloLissajous",
+                "SpectralTerrain",
+                "CyberFeedback"
+              ]
+            },
+            "sourceTrackId": { "type": "string" },
+            "audioReactivity": { "type": "number", "minimum": 0, "maximum": 2, "default": 0.85 },
+            "pcaCoupling": { "type": "number", "minimum": 0, "maximum": 2, "default": 0.9 },
+            "feedback": { "type": "number", "minimum": 0, "maximum": 0.98, "default": 0.72 },
+            "symmetry": { "type": "integer", "minimum": 1, "maximum": 16, "default": 6 },
+            "speed": { "type": "number", "minimum": 0.05, "maximum": 4, "default": 1.0 },
+            "hueShift": { "type": "number", "minimum": 0, "maximum": 360, "default": 28 },
+            "scanlines": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.25 },
+            "bloom": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.55 }
           }
         },
         "fxChain": {

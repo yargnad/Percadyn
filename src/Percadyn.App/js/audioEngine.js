@@ -142,10 +142,21 @@ class PercadynAudioEngine {
       this.masterAnalyser = this.ctx.createAnalyser();
       this.masterAnalyser.fftSize = 512;
       this.masterAnalyser.smoothingTimeConstant = 0.78;
+      this.freqArray = new Uint8Array(this.masterAnalyser.frequencyBinCount);
 
       this.masterGain.connect(this.masterLimiter);
       this.masterLimiter.connect(this.masterAnalyser);
       this.masterAnalyser.connect(this.ctx.destination);
+
+      // Optional MediaStreamAudioDestinationNode so Video Synth can mux live master audio into .webm recordings
+      try {
+        if (typeof this.ctx.createMediaStreamDestination === 'function') {
+          this.masterStreamDest = this.ctx.createMediaStreamDestination();
+          this.masterLimiter.connect(this.masterStreamDest);
+        }
+      } catch {
+        this.masterStreamDest = null;
+      }
 
       // Aux Algorithmic Hall Reverb
       this.impulseBuffer = this.buildReverbImpulse(2.6, 2.2);
@@ -1013,6 +1024,60 @@ class PercadynAudioEngine {
       scope.push(this.scopeArray[i * 4]);
     }
     return { master, tracks: levels, scope };
+  }
+
+  getMasterAudioStream() {
+    return this.masterStreamDest ? this.masterStreamDest.stream : null;
+  }
+
+  getVisualData() {
+    if (!this.ctx || !this.masterAnalyser) {
+      return {
+        master: 0,
+        bass: 0,
+        mid: 0,
+        high: 0,
+        spectrum: new Array(64).fill(0),
+        waveform: new Array(128).fill(0)
+      };
+    }
+
+    if (!this.freqArray || this.freqArray.length !== this.masterAnalyser.frequencyBinCount) {
+      this.freqArray = new Uint8Array(this.masterAnalyser.frequencyBinCount);
+    }
+    this.masterAnalyser.getByteFrequencyData(this.freqArray);
+    this.masterAnalyser.getFloatTimeDomainData(this.scopeArray);
+
+    const bins = this.freqArray.length;
+    const spectrum = new Array(64);
+    const step = Math.max(1, Math.floor(bins / 64));
+    for (let i = 0; i < 64; i++) {
+      let acc = 0;
+      for (let j = 0; j < step; j++) {
+        acc += this.freqArray[Math.min(bins - 1, i * step + j)];
+      }
+      spectrum[i] = acc / (step * 255);
+    }
+
+    let bass = 0;
+    for (let i = 0; i < 6; i++) bass += spectrum[i];
+    bass /= 6;
+
+    let mid = 0;
+    for (let i = 6; i < 24; i++) mid += spectrum[i];
+    mid /= 18;
+
+    let high = 0;
+    for (let i = 24; i < 56; i++) high += spectrum[i];
+    high /= 32;
+
+    const waveform = new Array(128);
+    for (let i = 0; i < 128; i++) {
+      waveform[i] = this.scopeArray[i * 2] || 0;
+    }
+
+    const master = Math.min(1, bass * 0.5 + mid * 0.35 + high * 0.25);
+    return { master, bass, mid, high, spectrum, waveform };
   }
 }
 

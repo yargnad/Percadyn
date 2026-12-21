@@ -241,8 +241,8 @@ if [[ "$OS" == "Darwin" ]]; then
   <key>CFBundleName</key><string>Percadyn Studio</string>
   <key>CFBundleDisplayName</key><string>Percadyn Studio</string>
   <key>CFBundleIdentifier</key><string>dev.percadyn.studio</string>
-  <key>CFBundleVersion</key><string>1.0.0</string>
-  <key>CFBundleShortVersionString</key><string>1.0.0</string>
+  <key>CFBundleVersion</key><string>1.2.0</string>
+  <key>CFBundleShortVersionString</key><string>1.2.0</string>
   <key>CFBundleExecutable</key><string>percadyn-launcher</string>
   <key>CFBundlePackageType</key><string>APPL</string>
 </dict>
@@ -269,11 +269,22 @@ EOF
   ok "Created Linux desktop entry: $DESKTOP_DIR/$APP_SLUG.desktop"
 fi
 
+# --- 7. Optional local URI registration (http://percadyn.local:47820) ---
+LOCAL_URI_STATUS="not registered (run: echo '127.0.0.1 percadyn.local' | sudo tee -a /etc/hosts)"
+if grep -qE '(^|[[:space:]])percadyn\.local([[:space:]]|$)' /etc/hosts 2>/dev/null; then
+  LOCAL_URI_STATUS="http://percadyn.local:$DEFAULT_PORT"
+elif [[ -w /etc/hosts ]]; then
+  printf '\n127.0.0.1 percadyn.local\n' >> /etc/hosts && LOCAL_URI_STATUS="http://percadyn.local:$DEFAULT_PORT"
+elif command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+  printf '\n127.0.0.1 percadyn.local\n' | sudo tee -a /etc/hosts >/dev/null && LOCAL_URI_STATUS="http://percadyn.local:$DEFAULT_PORT"
+fi
+
 echo ""
 ok "============================================================"
-ok " Percadyn Studio installed successfully!"
+ok " Percadyn Studio v1.2.0 installed successfully!"
 ok "============================================================"
 echo "  Launch CLI : $BIN_DIR/$APP_SLUG"
+echo "  Local URI  : $LOCAL_URI_STATUS"
 if [[ "$OS" == "Darwin" ]]; then
   echo "  macOS App  : $APP_BUNDLE"
 fi

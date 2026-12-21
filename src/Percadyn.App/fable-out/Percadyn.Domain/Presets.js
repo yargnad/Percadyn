@@ -1,16 +1,50 @@
+import { BrushTool, ProjectDocument, MasterBus, VideoTrackConfig, Track, TrackKind, InstrumentConfig, PcaTrackConfig, TriggerMode, RuleKind, TrackMixer, TransportSettings, ScaleKind, PitchClass, TimeSignature, AudioSettings, AudioBackendMode, ProjectMeta, PluginSlot, PluginPaths, DiscoveredPlugin, PluginParameterDesc, PluginFormat, VideoSynthEngine, OscSettings } from "./Types.js";
+import { map, empty as empty_1, singleton, ofArray } from "../fable_modules/fable-library-js.4.24.0/List.js";
 import { printf, toText, substring, split, trimStart } from "../fable_modules/fable-library-js.4.24.0/String.js";
 import { tryParse } from "../fable_modules/fable-library-js.4.24.0/Int32.js";
 import { item } from "../fable_modules/fable-library-js.4.24.0/Array.js";
 import { FSharpRef } from "../fable_modules/fable-library-js.4.24.0/Types.js";
 import { comparePrimitives, compareArrays } from "../fable_modules/fable-library-js.4.24.0/Util.js";
-import { BrushTool, ProjectDocument, MasterBus, Track, TrackKind, InstrumentConfig, PcaTrackConfig, TriggerMode, RuleKind, TrackMixer, TransportSettings, ScaleKind, PitchClass, TimeSignature, AudioSettings, AudioBackendMode, ProjectMeta, PluginSlot, PluginPaths, DiscoveredPlugin, PluginParameterDesc, PluginFormat } from "./Types.js";
-import { map, empty as empty_1, singleton, ofArray } from "../fable_modules/fable-library-js.4.24.0/List.js";
 import { ofSeq, ofList } from "../fable_modules/fable-library-js.4.24.0/Map.js";
 import { createEmpty, stampPattern, fromAsciiRows } from "./Margolus.js";
 
-export const appVersion = "1.1.0";
+export const appVersion = "1.2.0";
 
 export const githubRepo = "yargnad/Percadyn";
+
+export const defaultOsc = new OscSettings(false, 8000, "127.0.0.1", 9000, true, true);
+
+export const allVideoEngines = ofArray([new VideoSynthEngine(0, []), new VideoSynthEngine(1, []), new VideoSynthEngine(2, []), new VideoSynthEngine(3, []), new VideoSynthEngine(4, [])]);
+
+export function videoEngineName(_arg) {
+    switch (_arg.tag) {
+        case 1:
+            return "Kaleido Scope";
+        case 2:
+            return "Oscillo Lissajous";
+        case 3:
+            return "Spectral Terrain";
+        case 4:
+            return "Cyber Feedback";
+        default:
+            return "Reaction Lattice";
+    }
+}
+
+export function videoEngineDescription(_arg) {
+    switch (_arg.tag) {
+        case 1:
+            return "Polar N-fold audio-reactive symmetry mandala coupled to PCA lattice";
+        case 2:
+            return "Phosphor CRT vector Lissajous & live stereo waveform oscilloscope";
+        case 3:
+            return "Perspective 3D audio-reactive wireframe terrain with PCA beacons";
+        case 4:
+            return "LZX-style recursive analog video-feedback tunnel & hue warp";
+        default:
+            return "Margolus collision ripples & glowing cellular wave interference";
+    }
+}
 
 export function parseSemver(raw) {
     let matchValue;
@@ -57,7 +91,7 @@ export function defaultProject() {
     const latticeGrid = fromAsciiRows(16, 12, ofArray(["................", "..8.......7.....", "....8...W.......", "......8...8.....", ".7..............", ".......W....8...", "...8............", ".........8......", ".....7........7.", "..........W.....", "..8.............", "................"]));
     const bassGrid = fromAsciiRows(16, 12, ofArray(["................", "................", "................", "................", "................", "................", "....7.......7...", "................", ".9......8.......", "............8...", "....9...........", "................"]));
     const percGrid = fromAsciiRows(16, 12, ofArray(["................", "................", ".7...7...7...7..", "................", "....8.......8...", "................", "..6.....6...6...", "................", "....9.......9...", "................", "9.......9.......", "................"]));
-    return new ProjectDocument("1.0.0", new ProjectMeta("Orbital Polyrhythm", "Percadyn Studio", "Time-symmetric 3-voice Permutation Cellular Automata composition with reversible Margolus physics.", ofArray(["percadyn", "pca", "margolus", "generative", "reversible"]), "2026-12-21T16:00:00Z", "2026-12-21T16:00:00Z"), new AudioSettings(new AudioBackendMode(2, []), "http://127.0.0.1:47820", 48000, 256, 24, 100, "default", "default", 440, defaultPluginPaths), new TransportSettings(118, new TimeSignature(4, 4), 0.08, new PitchClass(2, []), new ScaleKind(5, []), false, 1), ofArray([new Track("track-fm-bells", "Harmonic Lattice", "#E89B3C", new TrackMixer(-3.5, -0.15, false, false, false, false, 0.38, 0.28), new TrackKind(0, [new PcaTrackConfig(new RuleKind(1, []), new TriggerMode(2, []), 4, 4, 4, latticeGrid, latticeGrid), new InstrumentConfig(new PluginFormat(0, []), "percadyn.synth.fm-bell", "FM Glass Pluck", 1, undefined, ofSeq([["harmonicity", 2], ["modIndex", 3.2], ["attack", 0.005], ["decay", 0.42], ["release", 0.55], ["cutoff", 4200]], {
+    return new ProjectDocument("1.0.0", new ProjectMeta("Orbital Polyrhythm", "Percadyn Studio", "Time-symmetric 3-voice Permutation Cellular Automata composition with reversible Margolus physics.", ofArray(["percadyn", "pca", "margolus", "generative", "reversible"]), "2026-12-21T16:00:00Z", "2026-12-21T16:00:00Z"), new AudioSettings(new AudioBackendMode(2, []), "http://127.0.0.1:47820", 48000, 256, 24, 100, "default", "default", 440, true, empty_1(), defaultPluginPaths, defaultOsc), new TransportSettings(118, new TimeSignature(4, 4), 0.08, new PitchClass(2, []), new ScaleKind(5, []), false, 1), ofArray([new Track("track-fm-bells", "Harmonic Lattice", "#E89B3C", new TrackMixer(-3.5, -0.15, false, false, false, false, 0.38, 0.28), new TrackKind(0, [new PcaTrackConfig(new RuleKind(1, []), new TriggerMode(2, []), 4, 4, 4, latticeGrid, latticeGrid), new InstrumentConfig(new PluginFormat(0, []), "percadyn.synth.fm-bell", "FM Glass Pluck", 1, undefined, ofSeq([["harmonicity", 2], ["modIndex", 3.2], ["attack", 0.005], ["decay", 0.42], ["release", 0.55], ["cutoff", 4200]], {
         Compare: comparePrimitives,
     }))]), ofArray([new PluginSlot("fx-bells-eq", new PluginFormat(0, []), "percadyn.fx.eq3", "3-Band Parametric EQ", "Percadyn", undefined, true, 1, ofSeq([["lowGain", -2], ["midGain", 1.5], ["midFreq", 1400], ["highGain", 2.5]], {
         Compare: comparePrimitives,
@@ -73,7 +107,7 @@ export function defaultProject() {
         Compare: comparePrimitives,
     })))), new Track("track-audio-rec", "Live Overdub", "#D9534F", new TrackMixer(0, 0, false, false, true, false, 0.25, 0.12), new TrackKind(1, [empty_1()]), singleton(new PluginSlot("fx-rec-eq", new PluginFormat(0, []), "percadyn.fx.eq3", "3-Band Parametric EQ", "Percadyn", undefined, true, 1, ofSeq([["lowGain", -1.5], ["midGain", 0.5], ["midFreq", 2200], ["highGain", 1.5]], {
         Compare: comparePrimitives,
-    }))))]), new MasterBus(-0.5, true, -0.3, 2.6, "1/8D", singleton(new PluginSlot("fx-master-comp", new PluginFormat(0, []), "percadyn.fx.compressor", "Master Glue Comp", "Percadyn", undefined, true, 0.6, ofSeq([["threshold", -12], ["ratio", 2.5], ["attack", 0.015], ["release", 0.18]], {
+    })))), new Track("track-video-synth", "Visual Synth", "#C8A86B", new TrackMixer(0, 0, false, false, false, false, 0, 0), new TrackKind(2, [new VideoTrackConfig(new VideoSynthEngine(0, []), undefined, 0.9, 0.95, 0.78, 6, 1, 32, 0.24, 0.6)]), empty_1())]), new MasterBus(-0.5, true, -0.3, 2.6, "1/8D", singleton(new PluginSlot("fx-master-comp", new PluginFormat(0, []), "percadyn.fx.compressor", "Master Glue Comp", "Percadyn", undefined, true, 0.6, ofSeq([["threshold", -12], ["ratio", 2.5], ["attack", 0.015], ["release", 0.18]], {
         Compare: comparePrimitives,
     })))));
 }
@@ -88,5 +122,10 @@ export function createNewPcaTrack(index) {
 
 export function createNewAudioTrack(index) {
     return new Track(toText(printf("track-audio-%d"))(index), toText(printf("Audio Track %d"))(index), "#D9534F", new TrackMixer(0, 0, false, false, true, false, 0.2, 0.1), new TrackKind(1, [empty_1()]), empty_1());
+}
+
+export function createNewVideoTrack(index) {
+    const engines = [new VideoSynthEngine(0, []), new VideoSynthEngine(1, []), new VideoSynthEngine(2, []), new VideoSynthEngine(3, []), new VideoSynthEngine(4, [])];
+    return new Track(toText(printf("track-video-%d"))(index), toText(printf("Video Synth %d"))(index), "#C8A86B", new TrackMixer(0, 0, false, false, false, false, 0, 0), new TrackKind(2, [new VideoTrackConfig(item(index % engines.length, engines), undefined, 0.9, 0.95, 0.76, 6, 1, ((index * 47) + 28) % 360, 0.22, 0.58)]), empty_1());
 }
 

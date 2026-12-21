@@ -3,8 +3,39 @@ namespace Percadyn.Domain
 /// Curated built-in plugins, WAM2 open-source module definitions, starter presets, and track factories.
 module Presets =
 
-    let appVersion = "1.1.0"
+    let appVersion = "1.2.0"
     let githubRepo = "yargnad/Percadyn"
+
+    let defaultOsc : OscSettings = {
+        Enabled = false
+        ListenPort = 8000
+        TargetHost = "127.0.0.1"
+        TargetPort = 9000
+        SendNotes = true
+        SendClock = true
+    }
+
+    let allVideoEngines : VideoSynthEngine list = [
+        ReactionLattice
+        KaleidoScope
+        OscilloLissajous
+        SpectralTerrain
+        CyberFeedback
+    ]
+
+    let videoEngineName = function
+        | ReactionLattice -> "Reaction Lattice"
+        | KaleidoScope -> "Kaleido Scope"
+        | OscilloLissajous -> "Oscillo Lissajous"
+        | SpectralTerrain -> "Spectral Terrain"
+        | CyberFeedback -> "Cyber Feedback"
+
+    let videoEngineDescription = function
+        | ReactionLattice -> "Margolus collision ripples & glowing cellular wave interference"
+        | KaleidoScope -> "Polar N-fold audio-reactive symmetry mandala coupled to PCA lattice"
+        | OscilloLissajous -> "Phosphor CRT vector Lissajous & live stereo waveform oscilloscope"
+        | SpectralTerrain -> "Perspective 3D audio-reactive wireframe terrain with PCA beacons"
+        | CyberFeedback -> "LZX-style recursive analog video-feedback tunnel & hue warp"
 
     let parseSemver (raw: string) : int * int * int =
         let cleaned = raw.Trim().TrimStart('v', 'V')
@@ -305,7 +336,10 @@ module Presets =
                 InputDeviceId = "default"
                 OutputDeviceId = "default"
                 TuningHz = 440.0
+                SafePluginScan = true
+                IgnoredPlugins = []
                 PluginPaths = defaultPluginPaths
+                Osc = defaultOsc
             }
             Transport = {
                 Bpm = 118.0
@@ -455,6 +489,28 @@ module Presets =
                         }
                     ]
                 }
+                {
+                    Id = "track-video-synth"
+                    Name = "Visual Synth"
+                    Color = "#C8A86B"
+                    Mixer = {
+                        VolumeDb = 0.0; Pan = 0.0; Mute = false; Solo = false
+                        RecordArm = false; MonitorInput = false; SendReverb = 0.0; SendDelay = 0.0
+                    }
+                    Kind = VideoTrack {
+                        Engine = ReactionLattice
+                        SourceTrackId = None
+                        AudioReactivity = 0.90
+                        PcaCoupling = 0.95
+                        Feedback = 0.78
+                        Symmetry = 6
+                        Speed = 1.0
+                        HueShift = 32.0
+                        Scanlines = 0.24
+                        Bloom = 0.60
+                    }
+                    FxChain = []
+                }
             ]
             Master = {
                 VolumeDb = -0.5
@@ -517,5 +573,30 @@ module Presets =
                 RecordArm = true; MonitorInput = false; SendReverb = 0.2; SendDelay = 0.1
             }
             Kind = AudioTrack []
+            FxChain = []
+        }
+
+    let createNewVideoTrack (index: int) : Track =
+        let engines = [| ReactionLattice; KaleidoScope; OscilloLissajous; SpectralTerrain; CyberFeedback |]
+        {
+            Id = sprintf "track-video-%d" index
+            Name = sprintf "Video Synth %d" index
+            Color = "#C8A86B"
+            Mixer = {
+                VolumeDb = 0.0; Pan = 0.0; Mute = false; Solo = false
+                RecordArm = false; MonitorInput = false; SendReverb = 0.0; SendDelay = 0.0
+            }
+            Kind = VideoTrack {
+                Engine = engines.[index % engines.Length]
+                SourceTrackId = None
+                AudioReactivity = 0.90
+                PcaCoupling = 0.95
+                Feedback = 0.76
+                Symmetry = 6
+                Speed = 1.0
+                HueShift = float ((index * 47 + 28) % 360)
+                Scanlines = 0.22
+                Bloom = 0.58
+            }
             FxChain = []
         }

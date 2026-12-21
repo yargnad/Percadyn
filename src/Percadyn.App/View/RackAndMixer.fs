@@ -234,7 +234,7 @@ module RackAndMixer =
                                         ]
                                     ]
                                 | AudioTrack _ ->
-                                    Html.div [
+                                     Html.div [
                                         prop.className "rack-module"
                                         prop.children [
                                             Html.div [
@@ -248,6 +248,46 @@ module RackAndMixer =
                                                 prop.className "rack-module-body"
                                                 prop.children [
                                                     Html.span [ prop.style [ style.fontSize 11.5; style.color "var(--text-secondary)" ]; prop.text "Recorded takes route directly through the insert FX chain below." ]
+                                                ]
+                                            ]
+                                        ]
+                                    ]
+                                | VideoTrack vcfg ->
+                                    Html.div [
+                                        prop.className "rack-module"
+                                        prop.children [
+                                            Html.div [
+                                                prop.className "rack-module-header"
+                                                prop.children [
+                                                    Html.div [
+                                                        prop.className "rack-module-title"
+                                                        prop.children [
+                                                            Html.span [ prop.className "led-dot amber" ]
+                                                            Html.span [ prop.text (Presets.videoEngineName vcfg.Engine) ]
+                                                        ]
+                                                    ]
+                                                    Html.span [ prop.className "format-tag video"; prop.text "VIDEO SYNTH" ]
+                                                ]
+                                            ]
+                                            Html.div [
+                                                prop.className "rack-module-body"
+                                                prop.children [
+                                                    Components.paramSlider "vid-audio-react" "Audio Reactivity" 0.0 2.0 0.02 vcfg.AudioReactivity "x" true (fun v ->
+                                                        dispatch (UpdateVideoConfig (track.Id, fun c -> { c with AudioReactivity = v })))
+                                                    Components.paramSlider "vid-pca-couple" "PCA Coupling" 0.0 2.0 0.02 vcfg.PcaCoupling "x" true (fun v ->
+                                                        dispatch (UpdateVideoConfig (track.Id, fun c -> { c with PcaCoupling = v })))
+                                                    Components.paramSlider "vid-feedback" "Feedback / Trails" 0.0 0.96 0.01 vcfg.Feedback "" false (fun v ->
+                                                        dispatch (UpdateVideoConfig (track.Id, fun c -> { c with Feedback = v })))
+                                                    Components.paramSlider "vid-symmetry" "Symmetry Folds" 1.0 16.0 1.0 (float vcfg.Symmetry) "" false (fun v ->
+                                                        dispatch (UpdateVideoConfig (track.Id, fun c -> { c with Symmetry = int (Math.Round v) })))
+                                                    Components.paramSlider "vid-speed" "Warp Speed" 0.1 3.5 0.05 vcfg.Speed "x" false (fun v ->
+                                                        dispatch (UpdateVideoConfig (track.Id, fun c -> { c with Speed = v })))
+                                                    Components.paramSlider "vid-hue" "Hue Shift" 0.0 360.0 1.0 vcfg.HueShift "°" false (fun v ->
+                                                        dispatch (UpdateVideoConfig (track.Id, fun c -> { c with HueShift = v })))
+                                                    Components.paramSlider "vid-bloom" "Phosphor Bloom" 0.0 1.0 0.02 vcfg.Bloom "" false (fun v ->
+                                                        dispatch (UpdateVideoConfig (track.Id, fun c -> { c with Bloom = v })))
+                                                    Components.paramSlider "vid-scanlines" "CRT Scanlines" 0.0 1.0 0.02 vcfg.Scanlines "" false (fun v ->
+                                                        dispatch (UpdateVideoConfig (track.Id, fun c -> { c with Scanlines = v })))
                                                 ]
                                             ]
                                         ]

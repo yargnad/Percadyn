@@ -231,6 +231,8 @@ struct ScanPaths {
     std::vector<std::string> clap;
     std::vector<std::string> lv2;
     std::vector<std::string> ladspa;
+    bool safeScan = true;
+    std::vector<std::string> ignoredPatterns;
 };
 
 class PluginHost {
@@ -251,11 +253,11 @@ private:
     std::vector<PluginRecord> catalog_;
     std::unordered_map<std::string, std::unordered_map<std::string, double>> paramOverrides_;
 
-    void scanClapDir(const std::string &dir);
-    void scanLadspaDir(const std::string &dir);
-    void scanLv2Dir(const std::string &dir);
-    void scanVst3Dir(const std::string &dir);
-    void scanAuSystem();
+    void scanClapDir(const std::string &dir, const std::vector<std::string> &ignored);
+    void scanLadspaDir(const std::string &dir, const std::vector<std::string> &ignored);
+    void scanLv2Dir(const std::string &dir, const std::vector<std::string> &ignored);
+    void scanVst3Dir(const std::string &dir, bool safeScan, const std::vector<std::string> &ignored);
+    void scanAuSystem(const std::vector<std::string> &ignored);
 };
 
 } // namespace percadyn

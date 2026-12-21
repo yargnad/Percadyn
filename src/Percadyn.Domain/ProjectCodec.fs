@@ -267,6 +267,20 @@ module ProjectCodec =
         | "CollisionTrigger" -> CollisionTrigger
         | _ -> Hybrid
 
+    let videoEngineToString = function
+        | ReactionLattice -> "ReactionLattice"
+        | KaleidoScope -> "KaleidoScope"
+        | OscilloLissajous -> "OscilloLissajous"
+        | SpectralTerrain -> "SpectralTerrain"
+        | CyberFeedback -> "CyberFeedback"
+
+    let videoEngineFromString = function
+        | "KaleidoScope" -> KaleidoScope
+        | "OscilloLissajous" -> OscilloLissajous
+        | "SpectralTerrain" -> SpectralTerrain
+        | "CyberFeedback" -> CyberFeedback
+        | _ -> ReactionLattice
+
     // --- Encoding ProjectDocument -> Pretty JSON matching percadyn.project.schema.json ---
 
     let private encodeParams (p: Map<string, float>) =
@@ -344,6 +358,23 @@ module ProjectCodec =
                             yield "loop", JBool c.Loop
                         ])
                 [ "kind", JString "audio"; "audioClips", JArray clipObjs ]
+            | VideoTrack v ->
+                let videoObj =
+                    JObject [
+                        yield "engine", JString (videoEngineToString v.Engine)
+                        match v.SourceTrackId with
+                        | Some sid -> yield "sourceTrackId", JString sid
+                        | None -> ()
+                        yield "audioReactivity", JNumber v.AudioReactivity
+                        yield "pcaCoupling", JNumber v.PcaCoupling
+                        yield "feedback", JNumber v.Feedback
+                        yield "symmetry", JNumber (float v.Symmetry)
+                        yield "speed", JNumber v.Speed
+                        yield "hueShift", JNumber v.HueShift
+                        yield "scanlines", JNumber v.Scanlines
+                        yield "bloom", JNumber v.Bloom
+                    ]
+                [ "kind", JString "video"; "video", videoObj ]
 
         JObject (
             [
@@ -380,6 +411,8 @@ module ProjectCodec =
                     "inputDeviceId", JString doc.Audio.InputDeviceId
                     "outputDeviceId", JString doc.Audio.OutputDeviceId
                     "tuningHz", JNumber doc.Audio.TuningHz
+                    "safePluginScan", JBool doc.Audio.SafePluginScan
+                    "ignoredPlugins", JArray (doc.Audio.IgnoredPlugins |> List.map JString)
                     "pluginPaths", JObject [
                         "vst3", JArray (doc.Audio.PluginPaths.Vst3 |> List.map JString)
                         "au", JArray (doc.Audio.PluginPaths.Au |> List.map JString)
@@ -387,6 +420,14 @@ module ProjectCodec =
                         "lv2", JArray (doc.Audio.PluginPaths.Lv2 |> List.map JString)
                         "ladspa", JArray (doc.Audio.PluginPaths.Ladspa |> List.map JString)
                         "wam2", JArray (doc.Audio.PluginPaths.Wam2 |> List.map JString)
+                    ]
+                    "osc", JObject [
+                        "enabled", JBool doc.Audio.Osc.Enabled
+                        "listenPort", JNumber (float doc.Audio.Osc.ListenPort)
+                        "targetHost", JString doc.Audio.Osc.TargetHost
+                        "targetPort", JNumber (float doc.Audio.Osc.TargetPort)
+                        "sendNotes", JBool doc.Audio.Osc.SendNotes
+                        "sendClock", JBool doc.Audio.Osc.SendClock
                     ]
                 ]
                 "transport", JObject [
@@ -499,6 +540,20 @@ module ProjectCodec =
                             })
                     | _ -> []
                 AudioTrack clips
+            | "video" ->
+                let vidObj = tryField "video" v |> Option.defaultValue (JObject [])
+                VideoTrack {
+                    Engine = getString "engine" "ReactionLattice" vidObj |> videoEngineFromString
+                    SourceTrackId = getStringOpt "sourceTrackId" vidObj
+                    AudioReactivity = max 0.0 (min 2.0 (getFloat "audioReactivity" 0.85 vidObj))
+                    PcaCoupling = max 0.0 (min 2.0 (getFloat "pcaCoupling" 0.90 vidObj))
+                    Feedback = max 0.0 (min 0.98 (getFloat "feedback" 0.72 vidObj))
+                    Symmetry = max 1 (min 16 (getInt "symmetry" 6 vidObj))
+                    Speed = max 0.05 (min 4.0 (getFloat "speed" 1.0 vidObj))
+                    HueShift = max 0.0 (min 360.0 (getFloat "hueShift" 28.0 vidObj))
+                    Scanlines = max 0.0 (min 1.0 (getFloat "scanlines" 0.25 vidObj))
+                    Bloom = max 0.0 (min 1.0 (getFloat "bloom" 0.55 vidObj))
+                }
             | _ ->
                 let pcaObj = tryField "pca" v |> Option.defaultValue (JObject [])
                 let w = getInt "width" 16 pcaObj
@@ -547,6 +602,7 @@ module ProjectCodec =
                     let metaObj = tryField "meta" root |> Option.defaultValue (JObject [])
                     let audioObj = tryField "audio" root |> Option.defaultValue (JObject [])
                     let pathsObj = tryField "pluginPaths" audioObj |> Option.defaultValue (JObject [])
+                    let oscObj = tryField "osc" audioObj |> Option.defaultValue (JObject [])
                     let trObj = tryField "transport" root |> Option.defaultValue (JObject [])
                     let tsObj = tryField "timeSignature" trObj |> Option.defaultValue (JObject [])
                     let masterObj = tryField "master" root |> Option.defaultValue (JObject [])
@@ -574,6 +630,8 @@ module ProjectCodec =
                                 InputDeviceId = getString "inputDeviceId" "default" audioObj
                                 OutputDeviceId = getString "outputDeviceId" "default" audioObj
                                 TuningHz = getFloat "tuningHz" 440.0 audioObj
+                                SafePluginScan = getBool "safePluginScan" true audioObj
+                                IgnoredPlugins = getStringList "ignoredPlugins" audioObj
                                 PluginPaths = {
                                     Vst3 = getStringList "vst3" pathsObj
                                     Au = getStringList "au" pathsObj
@@ -581,6 +639,14 @@ module ProjectCodec =
                                     Lv2 = getStringList "lv2" pathsObj
                                     Ladspa = getStringList "ladspa" pathsObj
                                     Wam2 = getStringList "wam2" pathsObj
+                                }
+                                Osc = {
+                                    Enabled = getBool "enabled" false oscObj
+                                    ListenPort = max 1024 (min 65535 (getInt "listenPort" 8000 oscObj))
+                                    TargetHost = getString "targetHost" "127.0.0.1" oscObj
+                                    TargetPort = max 1024 (min 65535 (getInt "targetPort" 9000 oscObj))
+                                    SendNotes = getBool "sendNotes" true oscObj
+                                    SendClock = getBool "sendClock" true oscObj
                                 }
                             }
                             Transport = {

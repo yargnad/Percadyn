@@ -161,3 +161,15 @@ module AudioBridge =
                 id, lvl)
             |> Map.ofList
         { Master = master; Tracks = trackMap; Scope = scope }
+
+    [<Import("videoSynth", "../js/videoSynth.js")>]
+    let private videoSynth : obj = jsNative
+
+    let startVideoRecording () : bool * string =
+        let res : obj = videoSynth?startRecording()
+        let ok : bool = res?ok
+        let msg : string = string res?message
+        ok, msg
+
+    let stopVideoRecording () : bool =
+        videoSynth?stopRecording()

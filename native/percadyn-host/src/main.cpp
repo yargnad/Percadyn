@@ -1,11 +1,16 @@
 #include "plugin_abi.hpp"
+#include "osc_bridge.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #if defined(_WIN32)
@@ -15,6 +20,7 @@ using SockFd = SOCKET;
 static void closeSock(SockFd s) { closesocket(s); }
 #else
 #include <arpa/inet.h>
+#include <netdb.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -39,6 +45,17 @@ static std::string jsonEscape(const std::string &s) {
         }
     }
     return out;
+}
+
+static std::string serializeStringArray(const std::vector<std::string> &items) {
+    std::ostringstream oss;
+    oss << "[";
+    for (size_t i = 0; i < items.size(); ++i) {
+        if (i > 0) oss << ",";
+        oss << "\"" << jsonEscape(items[i]) << "\"";
+    }
+    oss << "]";
+    return oss.str();
 }
 
 static std::string serializePlugins(const std::vector<percadyn::PluginRecord> &plugins) {
@@ -67,6 +84,25 @@ static std::string serializePlugins(const std::vector<percadyn::PluginRecord> &p
                 << "\"defaultValue\":" << pm.defaultVal << ","
                 << "\"unit\":\"" << jsonEscape(pm.unit) << "\""
                 << "}";
+        }
+        oss << "]}";
+    }
+    oss << "]}";
+    return oss.str();
+}
+
+static std::string serializeOscEvents(const std::vector<percadyn::OscEvent> &events) {
+    std::ostringstream oss;
+    oss << "{\"events\":[";
+    for (size_t i = 0; i < events.size(); ++i) {
+        if (i > 0) oss << ",";
+        oss << "{\"address\":\"" << jsonEscape(events[i].address) << "\",\"args\":[";
+        for (size_t j = 0; j < events[i].args.size(); ++j) {
+            if (j > 0) oss << ",";
+            const auto &a = events[i].args[j];
+            if (a.kind == percadyn::OscArg::Kind::Float) oss << a.f;
+            else if (a.kind == percadyn::OscArg::Kind::Int) oss << a.i;
+            else oss << "\"" << jsonEscape(a.s) << "\"";
         }
         oss << "]}";
     }
@@ -108,7 +144,101 @@ static std::vector<std::string> extractJsonStrArray(const std::string &body, con
     return out;
 }
 
-static percadyn::ScanPaths defaultScanPaths(const fs::path &extraPluginRoot, const std::string &jsonBody = "") {
+static std::vector<double> extractJsonNumArray(const std::string &body, const std::string &key) {
+    std::vector<double> out;
+    std::string needle = "\"" + key + "\"";
+    auto pos = body.find(needle);
+    if (pos == std::string::npos) return out;
+    pos = body.find('[', pos + needle.size());
+    if (pos == std::string::npos) return out;
+    auto end = body.find(']', pos + 1);
+    if (end == std::string::npos) return out;
+    std::string slice = body.substr(pos + 1, end - pos - 1);
+    std::istringstream iss(slice);
+    std::string tok;
+    while (std::getline(iss, tok, ',')) {
+        try {
+            out.push_back(std::stod(tok));
+        } catch (...) {}
+    }
+    return out;
+}
+
+static std::string extractJsonStr(const std::string &body, const std::string &key) {
+    std::string needle = "\"" + key + "\"";
+    auto pos = body.find(needle);
+    if (pos == std::string::npos) return "";
+    pos = body.find(':', pos + needle.size());
+    if (pos == std::string::npos) return "";
+    pos = body.find('"', pos + 1);
+    if (pos == std::string::npos) return "";
+    std::string cur;
+    size_t j = pos + 1;
+    while (j < body.size() && body[j] != '"') {
+        if (body[j] == '\\' && j + 1 < body.size()) {
+            ++j;
+            cur.push_back(body[j]);
+        } else {
+            cur.push_back(body[j]);
+        }
+        ++j;
+    }
+    return cur;
+}
+
+static double extractJsonNum(const std::string &body, const std::string &key, double def) {
+    std::string needle = "\"" + key + "\"";
+    auto pos = body.find(needle);
+    if (pos == std::string::npos) return def;
+    pos = body.find(':', pos + needle.size());
+    if (pos == std::string::npos) return def;
+    try {
+        return std::stod(body.substr(pos + 1));
+    } catch (...) {
+        return def;
+    }
+}
+
+static bool extractJsonBool(const std::string &body, const std::string &key, bool def) {
+    std::string needle = "\"" + key + "\"";
+    auto pos = body.find(needle);
+    if (pos == std::string::npos) return def;
+    pos = body.find(':', pos + needle.size());
+    if (pos == std::string::npos) return def;
+    ++pos;
+    while (pos < body.size() && (body[pos] == ' ' || body[pos] == '\t' || body[pos] == '\n' || body[pos] == '\r')) ++pos;
+    if (body.compare(pos, 4, "true") == 0) return true;
+    if (body.compare(pos, 5, "false") == 0) return false;
+    return def;
+}
+
+// Persistent plugin ignore list stored next to percadyn-host
+static std::vector<std::string> loadIgnoredFile(const fs::path &filePath) {
+    std::ifstream f(filePath);
+    if (!f) return {};
+    std::string content((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    return extractJsonStrArray(content, "ignored");
+}
+
+static void saveIgnoredFile(const fs::path &filePath, const std::vector<std::string> &ignored) {
+    std::ofstream f(filePath, std::ios::trunc);
+    if (!f) return;
+    f << "{\"ignored\":" << serializeStringArray(ignored) << "}\n";
+}
+
+static std::vector<std::string> dedupeStrings(const std::vector<std::string> &in) {
+    std::vector<std::string> out;
+    std::unordered_set<std::string> seen;
+    for (const auto &s : in) {
+        if (!s.empty() && seen.insert(s).second) out.push_back(s);
+    }
+    return out;
+}
+
+static percadyn::ScanPaths defaultScanPaths(
+    const fs::path &extraPluginRoot,
+    const std::vector<std::string> &persistedIgnored,
+    const std::string &jsonBody = "") {
     percadyn::ScanPaths sp;
     sp.vst3 = {
         "/Library/Audio/Plug-Ins/VST3", "~/.vst3", "/usr/lib/vst3", "/usr/local/lib/vst3",
@@ -128,6 +258,8 @@ static percadyn::ScanPaths defaultScanPaths(const fs::path &extraPluginRoot, con
         "/usr/lib/ladspa", "/usr/local/lib/ladspa", "~/.ladspa",
         "C:\\Program Files\\Common Files\\LADSPA"
     };
+    sp.safeScan = true;
+    sp.ignoredPatterns = persistedIgnored;
 
 #if defined(_WIN32)
     if (const char *localApp = std::getenv("LOCALAPPDATA")) {
@@ -153,7 +285,10 @@ static percadyn::ScanPaths defaultScanPaths(const fs::path &extraPluginRoot, con
         append(sp.clap, extractJsonStrArray(jsonBody, "clap"));
         append(sp.lv2, extractJsonStrArray(jsonBody, "lv2"));
         append(sp.ladspa, extractJsonStrArray(jsonBody, "ladspa"));
+        append(sp.ignoredPatterns, extractJsonStrArray(jsonBody, "ignored"));
+        sp.safeScan = extractJsonBool(jsonBody, "safeScan", true);
     }
+    sp.ignoredPatterns = dedupeStrings(sp.ignoredPatterns);
 
     if (!extraPluginRoot.empty()) {
         sp.clap.insert(sp.clap.begin(), (extraPluginRoot / "clap").string());
@@ -164,35 +299,31 @@ static percadyn::ScanPaths defaultScanPaths(const fs::path &extraPluginRoot, con
     return sp;
 }
 
-static std::string extractJsonStr(const std::string &body, const std::string &key) {
-    std::string needle = "\"" + key + "\"";
-    auto pos = body.find(needle);
-    if (pos == std::string::npos) return "";
-    pos = body.find(':', pos + needle.size());
-    if (pos == std::string::npos) return "";
-    pos = body.find('"', pos + 1);
-    if (pos == std::string::npos) return "";
-    auto end = body.find('"', pos + 1);
-    if (end == std::string::npos) return "";
-    return body.substr(pos + 1, end - pos - 1);
-}
-
-static double extractJsonNum(const std::string &body, const std::string &key, double def) {
-    std::string needle = "\"" + key + "\"";
-    auto pos = body.find(needle);
-    if (pos == std::string::npos) return def;
-    pos = body.find(':', pos + needle.size());
-    if (pos == std::string::npos) return def;
-    try {
-        return std::stod(body.substr(pos + 1));
-    } catch (...) {
-        return def;
+static bool resolvesToLoopback(const std::string &hostname) {
+    struct addrinfo hints{}, *res = nullptr;
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(hostname.c_str(), nullptr, &hints, &res) != 0 || !res) {
+        return false;
     }
+    bool ok = false;
+    for (auto *p = res; p != nullptr; p = p->ai_next) {
+        if (p->ai_family == AF_INET) {
+            auto *sin = reinterpret_cast<sockaddr_in *>(p->ai_addr);
+            uint32_t ip = ntohl(sin->sin_addr.s_addr);
+            if ((ip & 0xFF000000u) == 0x7F000000u) { // 127.x.x.x
+                ok = true;
+                break;
+            }
+        }
+    }
+    freeaddrinfo(res);
+    return ok;
 }
 
 static int runSelfTest(percadyn::PluginHost &host, const fs::path &pluginRoot) {
-    std::cout << "[percadyn-host] Running native plugin self-test (platform=" << percadyn::PluginHost::platformName() << ")\n";
-    auto paths = defaultScanPaths(pluginRoot);
+    std::cout << "[percadyn-host] Running native plugin + OSC self-test (platform=" << percadyn::PluginHost::platformName() << ")\n";
+    auto paths = defaultScanPaths(pluginRoot, {});
     auto found = host.scanAll(paths);
     std::cout << "[percadyn-host] Discovered " << found.size() << " native plugins:\n";
     for (const auto &p : found) {
@@ -226,12 +357,32 @@ static int runSelfTest(percadyn::PluginHost &host, const fs::path &pluginRoot) {
             return 1;
         }
     }
+
+    // Verify OSC 1.0 binary encoder/decoder round-trip
+    percadyn::OscArg a1; a1.kind = percadyn::OscArg::Kind::Float; a1.f = 128.5f;
+    auto packet = percadyn::OscBridge::encodeMessage("/percadyn/bpm", { a1 });
+    std::vector<percadyn::OscEvent> decoded;
+    percadyn::OscBridge::decodePacket(packet.data(), packet.size(), decoded);
+    if (decoded.size() != 1 || decoded[0].address != "/percadyn/bpm" ||
+        decoded[0].args.size() != 1 || std::fabs(decoded[0].args[0].f - 128.5f) > 0.001f) {
+        std::cerr << "[percadyn-host] FAIL: OSC 1.0 codec round-trip failed\n";
+        return 1;
+    }
+    std::cout << "  ✓ OSC 1.0 Verified (/percadyn/bpm -> " << decoded[0].args[0].f << ")\n";
+
+    // Verify Ignore List skips matching plugins cleanly
+    auto filteredPaths = defaultScanPaths(pluginRoot, { "Analog Warmth" });
+    auto filtered = host.scanAll(filteredPaths);
+    for (const auto &p : filtered) {
+        if (p.name.find("Analog Warmth") != std::string::npos) {
+            std::cerr << "[percadyn-host] FAIL: Ignored plugin was not filtered out\n";
+            return 1;
+        }
+    }
+    std::cout << "  ✓ Ignore List Verified (filtered count=" << filtered.size() << ")\n";
     std::cout << "[percadyn-host] SELF-TEST PASSED!\n";
     return 0;
 }
-
-#include <fstream>
-#include <cstdlib>
 
 static std::string mimeTypeFor(const fs::path &p) {
     const auto ext = p.extension().string();
@@ -239,8 +390,10 @@ static std::string mimeTypeFor(const fs::path &p) {
     if (ext == ".js" || ext == ".mjs") return "application/javascript; charset=utf-8";
     if (ext == ".css") return "text/css; charset=utf-8";
     if (ext == ".json") return "application/json; charset=utf-8";
+    if (ext == ".webmanifest") return "application/manifest+json; charset=utf-8";
     if (ext == ".svg") return "image/svg+xml";
     if (ext == ".png") return "image/png";
+    if (ext == ".ico") return "image/x-icon";
     if (ext == ".wasm") return "application/wasm";
     if (ext == ".wav") return "audio/wav";
     return "application/octet-stream";
@@ -273,14 +426,18 @@ int main(int argc, char **argv) {
     int port = 47820;
     bool selfTest = false;
     bool autoOpen = false;
+    bool bindLan = false;
     fs::path exeDir = fs::path(argv[0]).parent_path();
+    if (exeDir.empty()) exeDir = fs::current_path();
     fs::path pluginRoot = exeDir / "plugins";
     fs::path webDir = exeDir / "web";
+    fs::path ignoreFile = exeDir / "plugin-ignore.json";
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--self-test") selfTest = true;
         else if (arg == "--open") autoOpen = true;
+        else if (arg == "--lan") bindLan = true;
         else if (arg == "--port" && i + 1 < argc) port = std::stoi(argv[++i]);
         else if (arg == "--plugin-dir" && i + 1 < argc) pluginRoot = argv[++i];
         else if (arg == "--web-dir" && i + 1 < argc) webDir = argv[++i];
@@ -291,16 +448,22 @@ int main(int argc, char **argv) {
         return runSelfTest(host, pluginRoot);
     }
 
-    host.scanAll(defaultScanPaths(pluginRoot));
-
-    std::error_code ec;
-    const bool hasWebDir = fs::exists(webDir / "index.html", ec);
-    const fs::path canonicalWebDir = hasWebDir ? fs::weakly_canonical(webDir, ec) : fs::path{};
-
 #if defined(_WIN32)
     WSADATA wsaData;
     WSAStartup(MAKEWORD(2, 2), &wsaData);
 #endif
+
+    std::vector<std::string> persistedIgnored = loadIgnoredFile(ignoreFile);
+    host.scanAll(defaultScanPaths(pluginRoot, persistedIgnored));
+
+    // Start bidirectional UDP OSC 1.0 bridge (default listen :8000 -> target 127.0.0.1:9000)
+    percadyn::OscBridge osc;
+    percadyn::OscConfig oscCfg;
+    osc.configure(oscCfg);
+
+    std::error_code ec;
+    const bool hasWebDir = fs::exists(webDir / "index.html", ec);
+    const fs::path canonicalWebDir = hasWebDir ? fs::weakly_canonical(webDir, ec) : fs::path{};
 
     SockFd server = socket(AF_INET, SOCK_STREAM, 0);
     if (server == INVALID_SOCKET) {
@@ -315,20 +478,26 @@ int main(int argc, char **argv) {
 
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_addr.s_addr = htonl(bindLan ? INADDR_ANY : INADDR_LOOPBACK);
     addr.sin_port = htons(static_cast<uint16_t>(port));
 
     if (bind(server, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) < 0) {
-        std::cerr << "[percadyn-host] Failed to bind 127.0.0.1:" << port << "\n";
+        std::cerr << "[percadyn-host] Failed to bind port " << port << "\n";
         closeSock(server);
         return 1;
     }
     listen(server, 32);
 
-    const std::string baseUrl = "http://127.0.0.1:" + std::to_string(port);
-    std::cout << "[percadyn-host] Listening on " << baseUrl
+    const bool hasLocalDomain = resolvesToLoopback("percadyn.local");
+    const std::string baseUrl = hasLocalDomain
+        ? ("http://percadyn.local:" + std::to_string(port))
+        : ("http://127.0.0.1:" + std::to_string(port));
+
+    std::cout << "[percadyn-host] v1.2.0 listening on " << baseUrl
               << " (" << percadyn::PluginHost::platformName()
-              << ", " << host.catalog().size() << " native plugins ready"
+              << ", " << host.catalog().size() << " native plugins ready, "
+              << persistedIgnored.size() << " ignored"
+              << (osc.isListening() ? (", OSC UDP :" + std::to_string(osc.config().listenPort)) : ", OSC idle")
               << (hasWebDir ? ", standalone UI enabled" : ", API-only mode") << ")\n" << std::flush;
 
     if (autoOpen) {
@@ -339,14 +508,53 @@ int main(int argc, char **argv) {
         SockFd client = accept(server, nullptr, nullptr);
         if (client == INVALID_SOCKET) continue;
 
-        char buf[16384];
-        int n = static_cast<int>(recv(client, buf, sizeof(buf) - 1, 0));
-        if (n <= 0) {
+        // Set short receive timeout so malformed clients never stall the loop
+#if defined(_WIN32)
+        DWORD rcvTimeout = 2000;
+        setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char *>(&rcvTimeout), sizeof(rcvTimeout));
+#else
+        timeval rcvTimeout{};
+        rcvTimeout.tv_sec = 2;
+        rcvTimeout.tv_usec = 0;
+        setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &rcvTimeout, sizeof(rcvTimeout));
+#endif
+        std::string req;
+        req.reserve(4096);
+        char buf[8192];
+        size_t headerEnd = std::string::npos;
+        size_t expectedBodyLen = 0;
+        bool parsedHeaders = false;
+
+        while (req.size() < 1024 * 1024) {
+            int n = static_cast<int>(recv(client, buf, sizeof(buf), 0));
+            if (n <= 0) break;
+            req.append(buf, static_cast<size_t>(n));
+            if (!parsedHeaders) {
+                headerEnd = req.find("\r\n\r\n");
+                if (headerEnd != std::string::npos) {
+                    parsedHeaders = true;
+                    std::string lowerHdr = req.substr(0, headerEnd);
+                    std::transform(lowerHdr.begin(), lowerHdr.end(), lowerHdr.begin(),
+                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                    auto clPos = lowerHdr.find("content-length:");
+                    if (clPos != std::string::npos) {
+                        try {
+                            expectedBodyLen = static_cast<size_t>(std::stoul(lowerHdr.substr(clPos + 15)));
+                        } catch (...) {
+                            expectedBodyLen = 0;
+                        }
+                    }
+                }
+            }
+            if (parsedHeaders && (req.size() - (headerEnd + 4)) >= expectedBodyLen) {
+                break;
+            }
+        }
+
+        if (req.empty()) {
             closeSock(client);
             continue;
         }
-        buf[n] = '\0';
-        std::string req(buf, static_cast<size_t>(n));
         std::istringstream iss(req);
         std::string method, rawPath;
         iss >> method >> rawPath;
@@ -362,8 +570,12 @@ int main(int argc, char **argv) {
         }
 
         std::string body;
-        auto bodyPos = req.find("\r\n\r\n");
-        if (bodyPos != std::string::npos) body = req.substr(bodyPos + 4);
+        if (headerEnd != std::string::npos) {
+            body = req.substr(headerEnd + 4);
+            if (expectedBodyLen > 0 && body.size() > expectedBodyLen) {
+                body.resize(expectedBodyLen);
+            }
+        }
 
         std::string payload;
         std::string contentType = "application/json";
@@ -373,12 +585,21 @@ int main(int argc, char **argv) {
             payload = "";
             status = 204;
         } else if (path == "/api/health") {
+            auto oc = osc.config();
             std::ostringstream oss;
             oss << "{"
-                << "\"version\":\"1.1.0\","
+                << "\"version\":\"1.2.0\","
                 << "\"platform\":\"" << percadyn::PluginHost::platformName() << "\","
                 << "\"audioBackend\":\"native-host\","
                 << "\"scannedCount\":" << host.catalog().size() << ","
+                << "\"ignoredCount\":" << persistedIgnored.size() << ","
+                << "\"localUri\":\"" << jsonEscape(baseUrl) << "\","
+                << "\"hasLocalDomain\":" << (hasLocalDomain ? "true" : "false") << ","
+                << "\"oscEnabled\":" << (oc.enabled ? "true" : "false") << ","
+                << "\"oscListening\":" << (osc.isListening() ? "true" : "false") << ","
+                << "\"oscListenPort\":" << oc.listenPort << ","
+                << "\"oscTargetHost\":\"" << jsonEscape(oc.targetHost) << "\","
+                << "\"oscTargetPort\":" << oc.targetPort << ","
                 << "\"supportedFormats\":[";
             auto fmts = percadyn::PluginHost::supportedFormats();
             for (size_t i = 0; i < fmts.size(); ++i) {
@@ -388,9 +609,29 @@ int main(int argc, char **argv) {
             oss << "]}";
             payload = oss.str();
         } else if (path == "/api/plugins/scan") {
-            auto found = host.scanAll(defaultScanPaths(pluginRoot, body));
-            std::cout << "[percadyn-host] Scanned " << found.size() << " native plugins.\n" << std::flush;
+            auto sp = defaultScanPaths(pluginRoot, persistedIgnored, body);
+            auto found = host.scanAll(sp);
+            std::cout << "[percadyn-host] Scanned " << found.size() << " native plugins (safeScan="
+                      << (sp.safeScan ? "true" : "false") << ", ignored=" << sp.ignoredPatterns.size() << ").\n" << std::flush;
             payload = serializePlugins(found);
+        } else if (path == "/api/plugins/ignore") {
+            if (method == "POST") {
+                std::string action = extractJsonStr(body, "action");
+                std::string pat = extractJsonStr(body, "pattern");
+                if (action == "add" && !pat.empty()) {
+                    persistedIgnored.push_back(pat);
+                    persistedIgnored = dedupeStrings(persistedIgnored);
+                } else if (action == "remove" && !pat.empty()) {
+                    persistedIgnored.erase(
+                        std::remove(persistedIgnored.begin(), persistedIgnored.end(), pat),
+                        persistedIgnored.end());
+                } else if (action == "replace") {
+                    persistedIgnored = dedupeStrings(extractJsonStrArray(body, "ignored"));
+                }
+                saveIgnoredFile(ignoreFile, persistedIgnored);
+                host.scanAll(defaultScanPaths(pluginRoot, persistedIgnored));
+            }
+            payload = "{\"ok\":true,\"ignored\":" + serializeStringArray(persistedIgnored) + "}";
         } else if (path == "/api/plugins/param") {
             std::string slotId = extractJsonStr(body, "slotId");
             std::string pluginId = extractJsonStr(body, "pluginId");
@@ -398,6 +639,36 @@ int main(int argc, char **argv) {
             double val = extractJsonNum(body, "value", 0.5);
             host.setParameter(slotId, pluginId, paramId, val);
             payload = "{\"ok\":true}";
+        } else if (path == "/api/osc/config" && method == "POST") {
+            percadyn::OscConfig next = osc.config();
+            next.enabled = extractJsonBool(body, "enabled", next.enabled);
+            next.listenPort = static_cast<int>(extractJsonNum(body, "listenPort", next.listenPort));
+            std::string th = extractJsonStr(body, "targetHost");
+            if (!th.empty()) next.targetHost = th;
+            next.targetPort = static_cast<int>(extractJsonNum(body, "targetPort", next.targetPort));
+            bool ok = osc.configure(next);
+            std::ostringstream oss;
+            oss << "{\"ok\":" << (ok ? "true" : "false")
+                << ",\"listening\":" << (osc.isListening() ? "true" : "false")
+                << ",\"listenPort\":" << next.listenPort
+                << ",\"targetHost\":\"" << jsonEscape(next.targetHost) << "\""
+                << ",\"targetPort\":" << next.targetPort << "}";
+            payload = oss.str();
+        } else if (path == "/api/osc/events") {
+            auto evs = osc.drainEvents();
+            payload = serializeOscEvents(evs);
+        } else if (path == "/api/osc/send" && method == "POST") {
+            std::string address = extractJsonStr(body, "address");
+            auto nums = extractJsonNumArray(body, "args");
+            std::vector<percadyn::OscArg> args;
+            for (double v : nums) {
+                percadyn::OscArg a;
+                a.kind = percadyn::OscArg::Kind::Float;
+                a.f = static_cast<float>(v);
+                args.push_back(a);
+            }
+            bool sent = osc.sendMessage(address, args);
+            payload = sent ? "{\"ok\":true}" : "{\"ok\":false}";
         } else if (method == "POST" && path == "/api/update") {
             payload = "{\"ok\":true,\"status\":\"updating\",\"message\":\"Detached updater launched; host exiting for safe replacement.\"}";
             std::ostringstream uhdr;
@@ -412,6 +683,7 @@ int main(int argc, char **argv) {
             sendAll(client, payload.data(), payload.size());
             closeSock(client);
             closeSock(server);
+            osc.stop();
             std::cout << "[percadyn-host] Launching detached auto-updater and exiting...\n" << std::flush;
 #if defined(_WIN32)
             std::string cmd =

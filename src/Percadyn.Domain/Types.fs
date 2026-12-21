@@ -147,9 +147,30 @@ type TrackMixer = {
     SendDelay: float
 }
 
+type VideoSynthEngine =
+    | ReactionLattice
+    | KaleidoScope
+    | OscilloLissajous
+    | SpectralTerrain
+    | CyberFeedback
+
+type VideoTrackConfig = {
+    Engine: VideoSynthEngine
+    SourceTrackId: string option
+    AudioReactivity: float
+    PcaCoupling: float
+    Feedback: float
+    Symmetry: int
+    Speed: float
+    HueShift: float
+    Scanlines: float
+    Bloom: float
+}
+
 type TrackKind =
     | PcaTrack of PcaTrackConfig * InstrumentConfig
     | AudioTrack of AudioClip list
+    | VideoTrack of VideoTrackConfig
 
 type Track = {
     Id: string
@@ -169,6 +190,15 @@ type PluginPaths = {
     Wam2: string list
 }
 
+type OscSettings = {
+    Enabled: bool
+    ListenPort: int
+    TargetHost: string
+    TargetPort: int
+    SendNotes: bool
+    SendClock: bool
+}
+
 type AudioSettings = {
     Backend: AudioBackendMode
     NativeHostUrl: string
@@ -179,7 +209,10 @@ type AudioSettings = {
     InputDeviceId: string
     OutputDeviceId: string
     TuningHz: float
+    SafePluginScan: bool
+    IgnoredPlugins: string list
     PluginPaths: PluginPaths
+    Osc: OscSettings
 }
 
 type TimeSignature = {

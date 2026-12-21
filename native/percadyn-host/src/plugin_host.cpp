@@ -55,6 +55,19 @@ static std::string toLowerCopy(std::string s) {
     return s;
 }
 
+static bool isIgnoredText(const std::string &candidate, const std::vector<std::string> &ignored) {
+    if (candidate.empty() || ignored.empty()) return false;
+    const std::string lowerCand = toLowerCopy(candidate);
+    for (const auto &rawPat : ignored) {
+        if (rawPat.empty()) continue;
+        const std::string pat = toLowerCopy(rawPat);
+        if (lowerCand.find(pat) != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static const void *clapHostGetExt(const clap_host_t *, const char *) { return nullptr; }
 static void clapHostNoop(const clap_host_t *) {}
 
@@ -64,7 +77,7 @@ static clap_host_t makeClapHost() {
     h.name = "Percadyn Native Host";
     h.vendor = "Percadyn Studio";
     h.url = "https://percadyn.dev";
-    h.version = "1.0.0";
+    h.version = "1.2.0";
     h.get_extension = clapHostGetExt;
     h.request_restart = clapHostNoop;
     h.request_process = clapHostNoop;
@@ -95,7 +108,7 @@ std::vector<std::string> PluginHost::supportedFormats() {
 #endif
 }
 
-void PluginHost::scanClapDir(const std::string &rawDir) {
+void PluginHost::scanClapDir(const std::string &rawDir, const std::vector<std::string> &ignored) {
     std::error_code ec;
     fs::path dir(expandHome(rawDir));
     if (!fs::exists(dir, ec) || !fs::is_directory(dir, ec)) return;
@@ -104,6 +117,7 @@ void PluginHost::scanClapDir(const std::string &rawDir) {
         if (ec) break;
         const auto p = entry.path();
         if (toLowerCopy(p.extension().string()) != ".clap") continue;
+        if (isIgnoredText(p.string(), ignored) || isIgnoredText(p.stem().string(), ignored)) continue;
 
         fs::path binPath = p;
 #if defined(__APPLE__)
@@ -180,7 +194,7 @@ void PluginHost::scanClapDir(const std::string &rawDir) {
     }
 }
 
-void PluginHost::scanLadspaDir(const std::string &rawDir) {
+void PluginHost::scanLadspaDir(const std::string &rawDir, const std::vector<std::string> &ignored) {
     std::error_code ec;
     fs::path dir(expandHome(rawDir));
     if (!fs::exists(dir, ec) || !fs::is_directory(dir, ec)) return;
@@ -191,6 +205,7 @@ void PluginHost::scanLadspaDir(const std::string &rawDir) {
         if (!fs::is_regular_file(p, ec)) continue;
         const auto ext = toLowerCopy(p.extension().string());
         if (ext != ".so" && ext != ".dylib" && ext != ".dll") continue;
+        if (isIgnoredText(p.string(), ignored) || isIgnoredText(p.stem().string(), ignored)) continue;
 
         LibHandle lib = openSharedLib(p.string());
         if (!lib) continue;
@@ -223,14 +238,16 @@ void PluginHost::scanLadspaDir(const std::string &rawDir) {
                         rec.parameters.push_back(std::move(pm));
                     }
                 }
-                catalog_.push_back(std::move(rec));
+                if (!isIgnoredText(rec.name, ignored) && !isIgnoredText(rec.pluginId, ignored)) {
+                    catalog_.push_back(std::move(rec));
+                }
             }
         }
         closeSharedLib(lib);
     }
 }
 
-void PluginHost::scanLv2Dir(const std::string &rawDir) {
+void PluginHost::scanLv2Dir(const std::string &rawDir, const std::vector<std::string> &ignored) {
     std::error_code ec;
     fs::path dir(expandHome(rawDir));
     if (!fs::exists(dir, ec) || !fs::is_directory(dir, ec)) return;
@@ -239,6 +256,7 @@ void PluginHost::scanLv2Dir(const std::string &rawDir) {
         if (ec) break;
         const auto p = entry.path();
         if (!fs::is_directory(p, ec) || toLowerCopy(p.extension().string()) != ".lv2") continue;
+        if (isIgnoredText(p.string(), ignored) || isIgnoredText(p.stem().string(), ignored)) continue;
         fs::path manifest = p / "manifest.ttl";
         if (!fs::exists(manifest, ec)) continue;
 
@@ -259,12 +277,18 @@ void PluginHost::scanLv2Dir(const std::string &rawDir) {
         rec.isInstrument = content.find("InstrumentPlugin") != std::string::npos;
         rec.category = rec.isInstrument ? "LV2 Instrument" : "LV2 Effect";
         rec.binaryPath = p.string();
-        catalog_.push_back(std::move(rec));
+        if (!isIgnoredText(rec.name, ignored) && !isIgnoredText(rec.pluginId, ignored)) {
+            catalog_.push_back(std::move(rec));
+        }
     }
 }
 
 // Parse Steinberg VST3 3.7.5+ Contents/moduleinfo.json safely without loading binary DLLs
-static bool parseVst3ModuleInfo(const fs::path &bundleDir, const fs::path &binPath, std::vector<PluginRecord> &out) {
+static bool parseVst3ModuleInfo(
+    const fs::path &bundleDir,
+    const fs::path &binPath,
+    const std::vector<std::string> &ignored,
+    std::vector<PluginRecord> &out) {
     std::error_code ec;
     fs::path infoPath = bundleDir / "Contents" / "Resources" / "moduleinfo.json";
     if (!fs::exists(infoPath, ec)) {
@@ -307,7 +331,9 @@ static bool parseVst3ModuleInfo(const fs::path &bundleDir, const fs::path &binPa
         rec.isInstrument = isInst;
         rec.category = isInst ? "VST3 Instrument" : "VST3 Effect";
         rec.binaryPath = binPath.empty() ? bundleDir.string() : binPath.string();
-        out.push_back(std::move(rec));
+        if (!isIgnoredText(rec.name, ignored) && !isIgnoredText(rec.pluginId, ignored) && !isIgnoredText(rec.vendor, ignored)) {
+            out.push_back(std::move(rec));
+        }
         foundAny = true;
     }
     return foundAny;
@@ -363,7 +389,11 @@ static fs::path resolveVst3Binary(const fs::path &bundlePath) {
     return {};
 }
 
-static bool probeVst3FactorySafe(LibHandle lib, const fs::path &binPath, std::vector<PluginRecord> &out) {
+static bool probeVst3FactorySafe(
+    LibHandle lib,
+    const fs::path &binPath,
+    const std::vector<std::string> &ignored,
+    std::vector<PluginRecord> &out) {
 #if defined(_WIN32)
     using InitDllFn = bool (*)(void);
     using ExitDllFn = bool (*)(void);
@@ -399,7 +429,9 @@ static bool probeVst3FactorySafe(LibHandle lib, const fs::path &binPath, std::ve
                         lowerName.find("sampler") != std::string::npos;
                     rec.category = rec.isInstrument ? "VST3 Instrument" : "VST3 Effect";
                     rec.binaryPath = binPath.string();
-                    out.push_back(std::move(rec));
+                    if (!isIgnoredText(rec.name, ignored) && !isIgnoredText(rec.pluginId, ignored) && !isIgnoredText(rec.vendor, ignored)) {
+                        out.push_back(std::move(rec));
+                    }
                     foundAny = true;
                 }
             }
@@ -412,7 +444,7 @@ static bool probeVst3FactorySafe(LibHandle lib, const fs::path &binPath, std::ve
     return foundAny;
 }
 
-void PluginHost::scanVst3Dir(const std::string &rawDir) {
+void PluginHost::scanVst3Dir(const std::string &rawDir, bool safeScan, const std::vector<std::string> &ignored) {
     std::error_code ec;
     fs::path dir(expandHome(rawDir));
     if (!fs::exists(dir, ec) || !fs::is_directory(dir, ec)) return;
@@ -432,37 +464,50 @@ void PluginHost::scanVst3Dir(const std::string &rawDir) {
     }
 
     for (const auto &p : bundles) {
-        fs::path binPath = resolveVst3Binary(p);
-
-        // 1. Prefer crash-safe VST3 moduleinfo.json if present in the bundle
-        if (fs::is_directory(p, ec) && parseVst3ModuleInfo(p, binPath, catalog_)) {
+        // Check skip/ignore list BEFORE touching or loading any DLL (prevents iLok/license auth popups!)
+        if (isIgnoredText(p.string(), ignored) || isIgnoredText(p.stem().string(), ignored)) {
             continue;
         }
 
-        // 2. Otherwise probe the native binary via GetPluginFactory()
-        if (!binPath.empty() && fs::is_regular_file(binPath, ec)) {
+        fs::path binPath = resolveVst3Binary(p);
+
+        // 1. Prefer crash-safe & popup-safe VST3 moduleinfo.json if present in the bundle
+        if (fs::is_directory(p, ec) && parseVst3ModuleInfo(p, binPath, ignored, catalog_)) {
+            continue;
+        }
+
+        // 2. Only probe the native DLL via LoadLibrary + InitDll when Safe Scan is explicitly disabled (Deep Probe)
+        if (!safeScan && !binPath.empty() && fs::is_regular_file(binPath, ec)) {
             LibHandle lib = openSharedLib(binPath.string());
             if (lib) {
-                bool ok = probeVst3FactorySafe(lib, binPath, catalog_);
+                bool ok = probeVst3FactorySafe(lib, binPath, ignored, catalog_);
                 closeSharedLib(lib);
                 if (ok) continue;
             }
         }
 
-        // 3. Fallback: still index discovered .vst3 bundle so user sees it even if arch-mismatched
+        // 3. Safe Index: register the .vst3 bundle from filesystem metadata with zero DLL loading or auth dialogs
         PluginRecord rec;
         rec.pluginId = "vst3.bundle." + p.stem().string();
         rec.name = p.stem().string();
         rec.vendor = "VST3 Bundle";
         rec.format = "VST3";
-        rec.isInstrument = false;
-        rec.category = binPath.empty() ? "VST3 (Check Arch)" : "VST3 Audio Module";
+        std::string lowerStem = toLowerCopy(rec.name);
+        rec.isInstrument =
+            lowerStem.find("synth") != std::string::npos ||
+            lowerStem.find("piano") != std::string::npos ||
+            lowerStem.find("drum") != std::string::npos ||
+            lowerStem.find("keys") != std::string::npos ||
+            lowerStem.find("sampler") != std::string::npos;
+        rec.category = binPath.empty()
+            ? "VST3 (Check Arch)"
+            : (safeScan ? "VST3 (Safe Indexed)" : "VST3 Audio Module");
         rec.binaryPath = binPath.empty() ? p.string() : binPath.string();
         catalog_.push_back(std::move(rec));
     }
 }
 
-void PluginHost::scanAuSystem() {
+void PluginHost::scanAuSystem(const std::vector<std::string> &ignored) {
 #if defined(__APPLE__)
     AudioComponentDescription desc{};
     desc.componentType = 0;
@@ -491,8 +536,12 @@ void PluginHost::scanAuSystem() {
         rec.isInstrument = isInst;
         rec.category = isInst ? "AU Instrument" : "AU Effect";
         rec.binaryPath = "/Library/Audio/Plug-Ins/Components";
-        catalog_.push_back(std::move(rec));
+        if (!isIgnoredText(rec.name, ignored) && !isIgnoredText(rec.pluginId, ignored)) {
+            catalog_.push_back(std::move(rec));
+        }
     }
+#else
+    (void)ignored;
 #endif
 }
 
@@ -511,16 +560,21 @@ std::vector<PluginRecord> PluginHost::scanAll(const ScanPaths &paths) {
         return out;
     };
 
-    for (const auto &d : dedupePaths(paths.clap)) scanClapDir(d);
-    for (const auto &d : dedupePaths(paths.ladspa)) scanLadspaDir(d);
-    for (const auto &d : dedupePaths(paths.lv2)) scanLv2Dir(d);
-    for (const auto &d : dedupePaths(paths.vst3)) scanVst3Dir(d);
-    scanAuSystem();
+    for (const auto &d : dedupePaths(paths.clap)) scanClapDir(d, paths.ignoredPatterns);
+    for (const auto &d : dedupePaths(paths.ladspa)) scanLadspaDir(d, paths.ignoredPatterns);
+    for (const auto &d : dedupePaths(paths.lv2)) scanLv2Dir(d, paths.ignoredPatterns);
+    for (const auto &d : dedupePaths(paths.vst3)) scanVst3Dir(d, paths.safeScan, paths.ignoredPatterns);
+    scanAuSystem(paths.ignoredPatterns);
 
-    // Deduplicate discovered plugins by (format + pluginId)
+    // Deduplicate discovered plugins by (format + pluginId) and double-check ignore list
     std::vector<PluginRecord> uniqueCatalog;
     std::unordered_set<std::string> seenIds;
     for (auto &rec : catalog_) {
+        if (isIgnoredText(rec.name, paths.ignoredPatterns) ||
+            isIgnoredText(rec.pluginId, paths.ignoredPatterns) ||
+            isIgnoredText(rec.binaryPath, paths.ignoredPatterns)) {
+            continue;
+        }
         std::string key = rec.format + "::" + rec.pluginId;
         if (seenIds.insert(key).second) {
             uniqueCatalog.push_back(std::move(rec));

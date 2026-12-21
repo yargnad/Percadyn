@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { equals, createObj } from "../fable_modules/fable-library-js.4.24.0/Util.js";
 import { collect, map as map_1, iterate, empty, singleton, append, delay, toList } from "../fable_modules/fable-library-js.4.24.0/Seq.js";
 import { printf, toText } from "../fable_modules/fable-library-js.4.24.0/String.js";
-import { appVersion } from "../Percadyn.Domain/Presets.js";
+import { videoEngineName, appVersion } from "../Percadyn.Domain/Presets.js";
 import { MobileTab, Msg } from "../State.js";
 import { PlayDirection, MargolusPhase } from "../Percadyn.Domain/Types.js";
 import { reactApi } from "../fable_modules/Feliz.2.9.0/Interop.fs.js";
@@ -15,6 +15,7 @@ import { tryFind } from "../fable_modules/fable-library-js.4.24.0/Map.js";
 import { defaultOf } from "../fable_modules/fable-library-js.4.24.0/Util.js";
 import { min } from "../fable_modules/fable-library-js.4.24.0/Double.js";
 import { pcaStageView, audioStageView } from "./PcaCanvas.js";
+import { VideoStage } from "./VideoCanvas.js";
 import { mixerDockView, inspectorView } from "./RackAndMixer.js";
 import { render as render_1 } from "./Modals.js";
 
@@ -26,7 +27,7 @@ function transportBar(model, selectedPca, dispatch) {
         let matchValue, rel, elems_2, elems, elems_1;
         const hasUpdate = model.AvailableUpdate != null;
         return append(singleton(createElement("button", createObj(ofArray([["id", "btn-brand-update"], ["type", "button"], ["className", hasUpdate ? "brand-lockup has-update" : "brand-lockup"], ["title", (matchValue = model.AvailableUpdate, (matchValue == null) ? toText(printf("Percadyn Studio v%s — click to check for updates"))(appVersion) : ((rel = matchValue, toText(printf("Update available (%s) — click to auto-update Percadyn Studio"))(rel.TagName))))], ["onClick", (_arg) => {
-            dispatch(new Msg(90, []));
+            dispatch(new Msg(104, []));
         }], (elems_2 = [createElement("div", createObj(ofArray([["className", hasUpdate ? "brand-mark update-ready" : "brand-mark"], (elems = toList(delay(() => append(singleton(createElement("span", {
             className: hasUpdate ? "lit-update" : (equals(phase, new MargolusPhase(0, [])) ? "lit" : ""),
         })), delay(() => append(singleton(createElement("span", {
@@ -115,14 +116,14 @@ function transportBar(model, selectedPca, dispatch) {
                 className: model.IsRecording ? "hw-btn active-coral" : "hw-btn",
                 title: "Record Master Bus or Armed Mic Input to WAV",
                 onClick: (_arg_7) => {
-                    dispatch(new Msg(57, []));
+                    dispatch(new Msg(60, []));
                 },
                 children: model.IsRecording ? "■ REC" : "● REC",
             })), delay(() => (model.LastWavAvailable ? singleton(createElement("button", {
                 id: "btn-header-wav",
                 className: "hw-btn sm active-sage",
                 onClick: (_arg_8) => {
-                    dispatch(new Msg(62, []));
+                    dispatch(new Msg(65, []));
                 },
                 children: "⬇ WAV",
             })) : empty()))))))))))))))))))))), ["children", reactApi.Children.toArray(Array.from(elems_3))])])))), delay(() => {
@@ -194,35 +195,35 @@ function transportBar(model, selectedPca, dispatch) {
                         return append(singleton(createElement("div", createObj(ofArray([["className", "desktop-up"], (elems_13 = [miniScope(model.ScopeSamples, model.MasterLevel)], ["children", reactApi.Children.toArray(Array.from(elems_13))])])))), delay(() => {
                             let elems_14, matchValue_2, h;
                             return append(singleton(createElement("button", createObj(ofArray([["id", "btn-host-status"], ["className", "hw-btn sm tablet-up"], ["title", "Click to probe or rescan local percadyn-host VST3/AU/CLAP/LV2 daemon"], ["onClick", (_arg_10) => {
-                                dispatch(new Msg(63, []));
+                                dispatch(new Msg(66, []));
                             }], (elems_14 = [createElement("span", {
                                 className: (model.NativeHost != null) ? "led-dot sage" : "led-dot amber",
                             }), (matchValue_2 = model.NativeHost, (matchValue_2 == null) ? "WEB DSP" : ((h = matchValue_2, toText(printf("HOST (%d)"))(h.ScannedCount))))], ["children", reactApi.Children.toArray(Array.from(elems_14))])])))), delay(() => append(singleton(createElement("button", {
                                 id: "btn-open-plugins",
                                 className: "hw-btn sm",
                                 onClick: (_arg_11) => {
-                                    dispatch(new Msg(80, [model.SelectedTrackId, false]));
+                                    dispatch(new Msg(94, [model.SelectedTrackId, false]));
                                 },
                                 children: "Plugins",
                             })), delay(() => append(singleton(createElement("button", {
                                 id: "btn-open-settings",
                                 className: "hw-btn sm",
                                 onClick: (_arg_12) => {
-                                    dispatch(new Msg(82, ["audio"]));
+                                    dispatch(new Msg(96, ["audio"]));
                                 },
                                 children: "Settings",
                             })), delay(() => append(singleton(createElement("button", {
                                 id: "btn-open-json",
                                 className: "hw-btn sm tablet-up",
                                 onClick: (_arg_13) => {
-                                    dispatch(new Msg(83, []));
+                                    dispatch(new Msg(97, []));
                                 },
                                 children: "JSON",
                             })), delay(() => (!model.ShowMixer ? singleton(createElement("button", {
                                 id: "btn-show-mixer",
                                 className: "hw-btn sm desktop-up",
                                 onClick: (_arg_14) => {
-                                    dispatch(new Msg(54, []));
+                                    dispatch(new Msg(57, []));
                                 },
                                 children: "Mixer ▴",
                             })) : empty())))))))));
@@ -256,26 +257,43 @@ function trackSidebar(model, dispatch) {
             dispatch(new Msg(13, []));
         },
         children: "+ Audio",
+    }), createElement("button", {
+        id: "btn-add-video-track",
+        className: "hw-btn xs",
+        onClick: (_arg_2) => {
+            dispatch(new Msg(14, []));
+        },
+        children: "+ Video",
     })], ["children", reactApi.Children.toArray(Array.from(elems))])])))], ["children", reactApi.Children.toArray(Array.from(elems_1))])]))), createElement("div", createObj(ofArray([["className", "track-list"], (elems_8 = toList(delay(() => collect((t) => {
-        let arg_3, arg_4, arg_1, arg_2, elems_7;
+        let arg_3, arg_4, arg_5, arg_1, arg_2, elems_7;
         const isSel = t.Id === model.SelectedTrackId;
         const lvl = defaultArg(tryFind(t.Id, model.TrackLevels), 0);
         let patternInput;
         const matchValue = t.Kind;
-        if (matchValue.tag === 1) {
-            const clips = matchValue.fields[0];
-            patternInput = [(arg_3 = (length(clips) | 0), (arg_4 = ((length(clips) === 1) ? "" : "s"), toText(printf("%d clip%s"))(arg_3)(arg_4))), createElement("span", {
-                className: "format-tag audio",
-                children: "AUDIO",
-            }), undefined];
+        switch (matchValue.tag) {
+            case 1: {
+                const clips = matchValue.fields[0];
+                patternInput = [(arg_3 = (length(clips) | 0), (arg_4 = ((length(clips) === 1) ? "" : "s"), toText(printf("%d clip%s"))(arg_3)(arg_4))), createElement("span", {
+                    className: "format-tag audio",
+                    children: "AUDIO",
+                }), undefined];
+                break;
+            }
+            case 2: {
+                patternInput = [(arg_5 = videoEngineName(matchValue.fields[0].Engine), toText(printf("%s · 60fps"))(arg_5)), createElement("span", {
+                    className: "format-tag video",
+                    children: "VIDEO",
+                }), undefined];
+                break;
+            }
+            default: {
+                const pca = matchValue.fields[0];
+                patternInput = [(arg_1 = ruleToString(pca.Rule), (arg_2 = (countActive(pca.Grid) | 0), toText(printf("%s · %d cells"))(arg_1)(arg_2))), formatBadge(matchValue.fields[1].Format), miniLatticePreview(pca.Grid, t.Color)];
+            }
         }
-        else {
-            const pca = matchValue.fields[0];
-            patternInput = [(arg_1 = ruleToString(pca.Rule), (arg_2 = (countActive(pca.Grid) | 0), toText(printf("%s · %d cells"))(arg_1)(arg_2))), formatBadge(matchValue.fields[1].Format), miniLatticePreview(pca.Grid, t.Color)];
-        }
-        return singleton(createElement("div", createObj(ofArray([["key", t.Id], ["id", "track-card-" + t.Id], ["className", isSel ? "track-card selected" : "track-card"], ["onClick", (_arg_2) => {
+        return singleton(createElement("div", createObj(ofArray([["key", t.Id], ["id", "track-card-" + t.Id], ["className", isSel ? "track-card selected" : "track-card"], ["onClick", (_arg_3) => {
             dispatch(new Msg(11, [t.Id]));
-            dispatch(new Msg(44, [new MobileTab(0, [])]));
+            dispatch(new Msg(47, [new MobileTab(0, [])]));
         }], (elems_7 = toList(delay(() => append(singleton(createElement("div", {
             className: "track-color-bar",
             style: {
@@ -301,36 +319,36 @@ function trackSidebar(model, dispatch) {
                     }], (elems_4 = [createElement("button", {
                         className: t.Mixer.Mute ? "msr-btn mute-on" : "msr-btn",
                         title: "Mute",
-                        onClick: (_arg_3) => {
-                            dispatch(new Msg(33, [t.Id]));
+                        onClick: (_arg_4) => {
+                            dispatch(new Msg(36, [t.Id]));
                         },
                         children: "M",
                     }), createElement("button", {
                         className: t.Mixer.Solo ? "msr-btn solo-on" : "msr-btn",
                         title: "Solo",
-                        onClick: (_arg_4) => {
-                            dispatch(new Msg(34, [t.Id]));
+                        onClick: (_arg_5) => {
+                            dispatch(new Msg(37, [t.Id]));
                         },
                         children: "S",
                     }), createElement("button", {
                         className: t.Mixer.RecordArm ? "msr-btn arm-on" : "msr-btn",
                         title: "Record Arm",
-                        onClick: (_arg_5) => {
-                            dispatch(new Msg(35, [t.Id]));
+                        onClick: (_arg_6) => {
+                            dispatch(new Msg(38, [t.Id]));
                         },
                         children: "R",
                     }), createElement("button", {
                         className: "msr-btn",
                         title: "Duplicate Track",
-                        onClick: (_arg_6) => {
-                            dispatch(new Msg(14, [t.Id]));
+                        onClick: (_arg_7) => {
+                            dispatch(new Msg(15, [t.Id]));
                         },
                         children: "+",
                     }), createElement("button", {
                         className: "msr-btn",
                         title: "Delete Track",
-                        onClick: (_arg_7) => {
-                            dispatch(new Msg(15, [t.Id]));
+                        onClick: (_arg_8) => {
+                            dispatch(new Msg(16, [t.Id]));
                         },
                         children: "×",
                     })], ["children", reactApi.Children.toArray(Array.from(elems_4))])])))], ["children", reactApi.Children.toArray(Array.from(elems_5))])])))), delay(() => {
@@ -354,11 +372,11 @@ function mobileNavBar(model, selectedTrackName, dispatch) {
         id: id,
         className: equals(model.ActiveMobileTab, tab) ? "mobile-nav-btn active" : "mobile-nav-btn",
         onClick: (_arg) => {
-            dispatch(new Msg(44, [tab]));
+            dispatch(new Msg(47, [tab]));
         },
         children: label,
     });
-    return createElement("nav", createObj(ofArray([["className", "mobile-nav-bar"], (elems = [tabBtn("nav-tab-lattice", "Lattice · " + selectedTrackName, new MobileTab(0, [])), tabBtn("nav-tab-tracks", (arg = (length(model.Project.Tracks) | 0), toText(printf("Tracks (%d)"))(arg)), new MobileTab(1, [])), tabBtn("nav-tab-rack", "Synth & FX", new MobileTab(2, [])), tabBtn("nav-tab-mixer", "Mixer", new MobileTab(3, []))], ["children", reactApi.Children.toArray(Array.from(elems))])])));
+    return createElement("nav", createObj(ofArray([["className", "mobile-nav-bar"], (elems = [tabBtn("nav-tab-lattice", "Stage · " + selectedTrackName, new MobileTab(0, [])), tabBtn("nav-tab-tracks", (arg = (length(model.Project.Tracks) | 0), toText(printf("Tracks (%d)"))(arg)), new MobileTab(1, [])), tabBtn("nav-tab-rack", "Synth & FX", new MobileTab(2, [])), tabBtn("nav-tab-mixer", "Mixer", new MobileTab(3, []))], ["children", reactApi.Children.toArray(Array.from(elems))])])));
 }
 
 export function render(model, dispatch) {
@@ -383,7 +401,16 @@ export function render(model, dispatch) {
             else {
                 const track = selectedTrack;
                 const matchValue_1 = track.Kind;
-                return (matchValue_1.tag === 1) ? singleton(audioStageView(model, track, matchValue_1.fields[0], dispatch)) : singleton(pcaStageView(model, track, matchValue_1.fields[0], dispatch));
+                return (matchValue_1.tag === 1) ? singleton(audioStageView(model, track, matchValue_1.fields[0], dispatch)) : ((matchValue_1.tag === 2) ? singleton(createElement(VideoStage, {
+                    track: track,
+                    videoCfg: matchValue_1.fields[0],
+                    allTracks: model.Project.Tracks,
+                    isPlaying: model.IsPlaying,
+                    bpm: model.Project.Transport.Bpm,
+                    currentStep: model.PlayheadStep,
+                    isRecordingVideo: model.IsRecordingVideo,
+                    dispatch: dispatch,
+                })) : singleton(pcaStageView(model, track, matchValue_1.fields[0], dispatch)));
             }
         })), ["children", reactApi.Children.toArray(Array.from(elems))])]))), inspectorView(model, selectedTrack, dispatch)], ["children", reactApi.Children.toArray(Array.from(elems_1))])])))), delay(() => append(singleton(mixerDockView(model, dispatch)), delay(() => append(singleton(mobileNavBar(model, selectedName, dispatch)), delay(() => append(singleton(render_1(model, dispatch)), delay(() => {
             let elems_2;
@@ -400,7 +427,7 @@ export function render(model, dispatch) {
                 }), createElement("button", {
                     className: "hw-btn xs ghost",
                     onClick: (_arg) => {
-                        dispatch(new Msg(96, []));
+                        dispatch(new Msg(110, []));
                     },
                     children: "×",
                 })], ["children", reactApi.Children.toArray(Array.from(elems_2))])]))));

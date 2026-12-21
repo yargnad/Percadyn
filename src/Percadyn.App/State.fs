@@ -49,14 +49,18 @@ module State =
         ActiveMobileTab: MobileTab
         // Recording
         IsRecording: bool
+        IsRecordingVideo: bool
         RecordSource: RecordSource
         RecordError: string option
         LastWavAvailable: bool
         ClipCounter: int
-        // Plugins & Native Host
+        // Plugins, Skip List & Native Host
         NativeHost: NativeBridge.HostStatus option
         PluginCatalog: DiscoveredPlugin list
         IsScanningPlugins: bool
+        NewIgnoreDraft: string
+        // OSC Telemetry
+        LastOscMessage: string option
         // Auto-Update
         AvailableUpdate: NativeBridge.ReleaseInfo option
         LatestRelease: NativeBridge.ReleaseInfo option
@@ -95,9 +99,13 @@ module State =
         | SelectTrack of string
         | AddPcaTrack
         | AddAudioTrack
+        | AddVideoTrack
         | DuplicateTrack of string
         | DeleteTrack of string
         | RenameTrack of string * string
+        // Video Synth controls
+        | UpdateVideoConfig of trackId: string * (VideoTrackConfig -> VideoTrackConfig)
+        | ToggleVideoRecording
         // PCA Canvas interactions
         | PaintCell of trackId: string * x: int * y: int * isToggle: bool
         | EraseCell of trackId: string * x: int * y: int
@@ -147,11 +155,22 @@ module State =
         | ToggleClipLoop of trackId: string * clipId: string
         | DeleteAudioClip of trackId: string * clipId: string
         | DownloadLatestWav
-        // Native Host & Devices & Metering
+        // Native Host, Skip List, OSC & Metering
         | PollNativeHost
         | NativeHostChecked of NativeBridge.HostStatus option
         | ScanNativePlugins
+        | DeepProbeNativePlugins
         | NativePluginsScanned of DiscoveredPlugin list
+        | ToggleSafePluginScan
+        | SkipPluginPattern of pattern: string
+        | UnskipPluginPattern of pattern: string
+        | IgnoredPluginsLoaded of string list
+        | SetNewIgnoreDraft of string
+        | UpdateOscSettings of (OscSettings -> OscSettings)
+        | ApplyOscConfig
+        | OscConfigApplied of bool
+        | OscEventsReceived of (string * float list) list
+        | SendOscTest
         | DevicesLoaded of (string * string) list * (string * string) list * (string * string) list
         | UpdateMeters of AudioBridge.MeterSnapshot
         // DAW Settings
@@ -200,7 +219,13 @@ module State =
         updateTrack trackId (fun t ->
             match t.Kind with
             | PcaTrack (pca, inst) -> { t with Kind = PcaTrack (f pca, inst) }
-            | AudioTrack _ -> t) doc
+            | AudioTrack _ | VideoTrack _ -> t) doc
+
+    let private updateVideo (trackId: string) (f: VideoTrackConfig -> VideoTrackConfig) (doc: ProjectDocument) : ProjectDocument =
+        updateTrack trackId (fun t ->
+            match t.Kind with
+            | VideoTrack cfg -> { t with Kind = VideoTrack (f cfg) }
+            | PcaTrack _ | AudioTrack _ -> t) doc
 
     let private updateFxList (trackIdOpt: string option) (f: PluginSlot list -> PluginSlot list) (doc: ProjectDocument) : ProjectDocument =
         match trackIdOpt with
@@ -212,12 +237,17 @@ module State =
         let anySolo = doc.Tracks |> List.exists (fun t -> t.Mixer.Solo)
         let flashes = ResizeArray<TriggerFlash>()
         let now = nowMs ()
+        let oscActive = model.NativeHost.IsSome && doc.Audio.Osc.Enabled
+        let mutable oscNotesSent = 0
+
+        if oscActive && doc.Audio.Osc.SendClock then
+            NativeBridge.sendOsc doc.Audio.NativeHostUrl "/percadyn/step" [ float stepIndex; doc.Transport.Bpm ]
 
         let nextTracks =
             doc.Tracks
-            |> List.map (fun track ->
+            |> List.mapi (fun trackIdx track ->
                 match track.Kind with
-                | AudioTrack _ -> track
+                | AudioTrack _ | VideoTrack _ -> track
                 | PcaTrack (pca, inst) ->
                     let audible = not track.Mixer.Mute && (not anySolo || track.Mixer.Solo)
                     let col = ((stepIndex % pca.Grid.Width) + pca.Grid.Width) % pca.Grid.Width
@@ -238,6 +268,9 @@ module State =
                             let gain = Theory.velocityToGain vel
                             AudioBridge.triggerNote track.Id inst freq midi gain audioTime y
                             flashes.Add({ TrackId = track.Id; X = x; Y = y; CreatedAtMs = now })
+                            if oscActive && doc.Audio.Osc.SendNotes && oscNotesSent < 6 then
+                                oscNotesSent <- oscNotesSent + 1
+                                NativeBridge.sendOsc doc.Audio.NativeHostUrl "/percadyn/note" [ float midi; gain; float trackIdx ]
 
                         match pca.TriggerMode with
                         | ColumnSweep ->
@@ -283,6 +316,7 @@ module State =
             InspectorTargetMaster = false
             ActiveMobileTab = TabLattice
             IsRecording = false
+            IsRecordingVideo = false
             RecordSource = RecordMasterBus
             RecordError = None
             LastWavAvailable = false
@@ -290,6 +324,8 @@ module State =
             NativeHost = None
             PluginCatalog = Presets.builtInPlugins
             IsScanningPlugins = false
+            NewIgnoreDraft = ""
+            LastOscMessage = None
             AvailableUpdate = None
             LatestRelease = None
             IsCheckingUpdate = false
@@ -376,7 +412,7 @@ module State =
                     doc.Tracks
                     |> List.map (fun t ->
                         match t.Kind with
-                        | AudioTrack _ -> t
+                        | AudioTrack _ | VideoTrack _ -> t
                         | PcaTrack (pca, inst) ->
                             let res = Margolus.step dir pca.Rule pca.Grid
                             let audible = not t.Mixer.Mute && (not anySolo || t.Mixer.Solo)
@@ -402,7 +438,7 @@ module State =
                     match t.Kind with
                     | PcaTrack (pca, inst) ->
                         { t with Kind = PcaTrack ({ pca with Grid = pca.SeedGrid }, inst) }
-                    | AudioTrack _ -> t)
+                    | AudioTrack _ | VideoTrack _ -> t)
             let m =
                 { model with
                     Project = { model.Project with Tracks = resetTracks }
@@ -472,6 +508,26 @@ module State =
             let m = syncAndStore { model with Project = doc; SelectedTrackId = newTrack.Id; NextIdCounter = model.NextIdCounter + 1; InspectorTargetMaster = false }
             m, Cmd.none
 
+        | AddVideoTrack ->
+            let newTrack = Presets.createNewVideoTrack model.NextIdCounter
+            let doc = { model.Project with Tracks = model.Project.Tracks @ [ newTrack ] }
+            let m = syncAndStore { model with Project = doc; SelectedTrackId = newTrack.Id; NextIdCounter = model.NextIdCounter + 1; InspectorTargetMaster = false; Toast = Some ("Added Video Synth track: " + newTrack.Name) }
+            m, Cmd.none
+
+        | UpdateVideoConfig (tid, f) ->
+            let doc = updateVideo tid f model.Project
+            let m = { model with Project = doc }
+            latestModelRef <- Some m
+            m, Cmd.none
+
+        | ToggleVideoRecording ->
+            if model.IsRecordingVideo then
+                let _ = AudioBridge.stopVideoRecording ()
+                { model with IsRecordingVideo = false; Toast = Some "Saved Video Synth capture (.webm)" }, Cmd.none
+            else
+                let ok, info = AudioBridge.startVideoRecording ()
+                { model with IsRecordingVideo = ok; Toast = Some info }, Cmd.none
+
         | DuplicateTrack tid ->
             match model.Project.Tracks |> List.tryFind (fun t -> t.Id = tid) with
             | None -> model, Cmd.none
@@ -501,7 +557,7 @@ module State =
             let doc =
                 updateTrack tid (fun t ->
                     match t.Kind with
-                    | AudioTrack _ -> t
+                    | AudioTrack _ | VideoTrack _ -> t
                     | PcaTrack (pca, inst) ->
                         let nextGrid =
                             match model.ActiveBrush with
@@ -707,7 +763,7 @@ module State =
                         if inst.Format <> BuiltIn && inst.Format <> MIDI && model.NativeHost.IsSome then
                             NativeBridge.setPluginParameter model.Project.Audio.NativeHostUrl t.Id inst.PluginId pid value
                         { t with Kind = PcaTrack (pca, { inst with Params = Map.add pid value inst.Params }) }
-                    | AudioTrack _ -> t) model.Project
+                    | AudioTrack _ | VideoTrack _ -> t) model.Project
             let m = { model with Project = doc }
             latestModelRef <- Some m
             m, Cmd.none
@@ -902,24 +958,191 @@ module State =
         | NativeHostChecked statusOpt ->
             match statusOpt with
             | Some st ->
-                { model with NativeHost = Some st }, Cmd.ofMsg ScanNativePlugins
+                let cmds =
+                    Cmd.batch [
+                        yield Cmd.OfPromise.perform NativeBridge.fetchIgnoredPlugins model.Project.Audio.NativeHostUrl IgnoredPluginsLoaded
+                        if model.Project.Audio.Osc.Enabled then
+                            yield Cmd.OfPromise.perform (fun () -> NativeBridge.configureOsc model.Project.Audio.NativeHostUrl model.Project.Audio.Osc) () OscConfigApplied
+                        yield Cmd.ofMsg ScanNativePlugins
+                    ]
+                { model with NativeHost = Some st }, cmds
             | None ->
                 { model with NativeHost = None }, Cmd.none
 
         | ScanNativePlugins ->
             let cmd =
                 Cmd.OfPromise.perform
-                    (fun () -> NativeBridge.scanPlugins model.Project.Audio.NativeHostUrl model.Project.Audio.PluginPaths)
+                    (fun () ->
+                        NativeBridge.scanPlugins
+                            model.Project.Audio.NativeHostUrl
+                            model.Project.Audio.PluginPaths
+                            model.Project.Audio.SafePluginScan
+                            model.Project.Audio.IgnoredPlugins)
                     ()
                     NativePluginsScanned
             { model with IsScanningPlugins = true }, cmd
+
+        | DeepProbeNativePlugins ->
+            let cmd =
+                Cmd.OfPromise.perform
+                    (fun () ->
+                        NativeBridge.scanPlugins
+                            model.Project.Audio.NativeHostUrl
+                            model.Project.Audio.PluginPaths
+                            false
+                            model.Project.Audio.IgnoredPlugins)
+                    ()
+                    NativePluginsScanned
+            { model with IsScanningPlugins = true; Toast = Some "Running deep DLL probe on non-skipped plugins..." }, cmd
 
         | NativePluginsScanned nativePlugins ->
             let combined = Presets.builtInPlugins @ nativePlugins
             let msgToast =
                 if nativePlugins.IsEmpty then model.Toast
-                else Some (sprintf "Native host indexed %d plugins (VST3/AU/CLAP/LV2/LADSPA)" nativePlugins.Length)
+                else Some (sprintf "Native host indexed %d plugins (%s)" nativePlugins.Length (if model.Project.Audio.SafePluginScan then "Safe Scan" else "Deep Probe"))
             { model with PluginCatalog = combined; IsScanningPlugins = false; Toast = msgToast }, Cmd.none
+
+        | ToggleSafePluginScan ->
+            let nextSafe = not model.Project.Audio.SafePluginScan
+            let doc = { model.Project with Audio = { model.Project.Audio with SafePluginScan = nextSafe } }
+            let m = { model with Project = doc; Toast = Some (if nextSafe then "Safe Scan ON — zero DLL auth popups on startup" else "Deep DLL Probe enabled — skipped plugins remain ignored") }
+            latestModelRef <- Some m
+            let cmd = if model.NativeHost.IsSome then Cmd.ofMsg ScanNativePlugins else Cmd.none
+            m, cmd
+
+        | SkipPluginPattern pat ->
+            let trimmed = pat.Trim()
+            if String.IsNullOrWhiteSpace trimmed then model, Cmd.none
+            else
+                let existing = model.Project.Audio.IgnoredPlugins
+                let updated =
+                    if existing |> List.exists (fun s -> s.Equals(trimmed, StringComparison.OrdinalIgnoreCase)) then existing
+                    else existing @ [ trimmed ]
+                let doc = { model.Project with Audio = { model.Project.Audio with IgnoredPlugins = updated } }
+                let filteredCatalog =
+                    model.PluginCatalog
+                    |> List.filter (fun p ->
+                        p.Format = BuiltIn || p.Format = WAM2 || p.Format = MIDI ||
+                        not (p.Name.ToLowerInvariant().Contains(trimmed.ToLowerInvariant())
+                             || p.PluginId.ToLowerInvariant().Contains(trimmed.ToLowerInvariant())))
+                let m =
+                    { model with
+                        Project = doc
+                        PluginCatalog = filteredCatalog
+                        Toast = Some (sprintf "Skipped '%s' permanently (saved to plugin-ignore.json)" trimmed) }
+                latestModelRef <- Some m
+                let cmd =
+                    if model.NativeHost.IsSome then
+                        Cmd.OfPromise.perform
+                            (fun () -> NativeBridge.mutateIgnoredPlugins doc.Audio.NativeHostUrl "add" trimmed)
+                            ()
+                            IgnoredPluginsLoaded
+                    else Cmd.none
+                m, cmd
+
+        | UnskipPluginPattern pat ->
+            let updated =
+                model.Project.Audio.IgnoredPlugins
+                |> List.filter (fun s -> not (s.Equals(pat, StringComparison.OrdinalIgnoreCase)))
+            let doc = { model.Project with Audio = { model.Project.Audio with IgnoredPlugins = updated } }
+            let m = { model with Project = doc; Toast = Some (sprintf "Un-skipped '%s' — rescanning host..." pat) }
+            latestModelRef <- Some m
+            let cmd =
+                if model.NativeHost.IsSome then
+                    Cmd.ofEffect (fun dispatch ->
+                        NativeBridge.mutateIgnoredPlugins doc.Audio.NativeHostUrl "remove" pat
+                        |> fun p ->
+                            p.``then``(fun latestIgnored ->
+                                dispatch (IgnoredPluginsLoaded latestIgnored)
+                                dispatch ScanNativePlugins)
+                            |> ignore)
+                else Cmd.none
+            m, cmd
+
+        | IgnoredPluginsLoaded hostIgnored ->
+            let merged =
+                (hostIgnored @ model.Project.Audio.IgnoredPlugins)
+                |> List.distinctBy (fun s -> s.ToLowerInvariant())
+            let doc = { model.Project with Audio = { model.Project.Audio with IgnoredPlugins = merged } }
+            let m = { model with Project = doc }
+            latestModelRef <- Some m
+            m, Cmd.none
+
+        | SetNewIgnoreDraft s ->
+            { model with NewIgnoreDraft = s }, Cmd.none
+
+        | UpdateOscSettings f ->
+            let prev = model.Project.Audio.Osc
+            let nextOsc = f prev
+            let doc = { model.Project with Audio = { model.Project.Audio with Osc = nextOsc } }
+            let m = { model with Project = doc }
+            latestModelRef <- Some m
+            let cmd =
+                if prev.Enabled <> nextOsc.Enabled && model.NativeHost.IsSome then
+                    Cmd.OfPromise.perform
+                        (fun () -> NativeBridge.configureOsc doc.Audio.NativeHostUrl nextOsc)
+                        ()
+                        OscConfigApplied
+                else Cmd.none
+            m, cmd
+
+        | ApplyOscConfig ->
+            if model.NativeHost.IsNone then
+                { model with Toast = Some "Connect percadyn-host to enable UDP OSC 1.0 bridge." }, Cmd.none
+            else
+                let cmd =
+                    Cmd.OfPromise.perform
+                        (fun () -> NativeBridge.configureOsc model.Project.Audio.NativeHostUrl model.Project.Audio.Osc)
+                        ()
+                        OscConfigApplied
+                model, cmd
+
+        | OscConfigApplied ok ->
+            let msgText =
+                if ok then sprintf "OSC UDP bridge active (RX :%d → TX %s:%d)" model.Project.Audio.Osc.ListenPort model.Project.Audio.Osc.TargetHost model.Project.Audio.Osc.TargetPort
+                else "OSC UDP listen port could not bind (try another port)."
+            { model with Toast = Some msgText }, Cmd.none
+
+        | SendOscTest ->
+            if model.NativeHost.IsSome then
+                NativeBridge.sendOsc model.Project.Audio.NativeHostUrl "/percadyn/ping" [ model.Project.Transport.Bpm; 1.0 ]
+                { model with Toast = Some (sprintf "Sent OSC /percadyn/ping → %s:%d" model.Project.Audio.Osc.TargetHost model.Project.Audio.Osc.TargetPort) }, Cmd.none
+            else
+                { model with Toast = Some "Connect native percadyn-host to send UDP OSC packets." }, Cmd.none
+
+        | OscEventsReceived events ->
+            if events.IsEmpty then model, Cmd.none
+            else
+                let lastAddr, lastArgs = events |> List.last
+                let summary =
+                    sprintf "%s %s" lastAddr (lastArgs |> List.map (sprintf "%.2f") |> String.concat " ")
+                let mutable cmds = []
+                for (addr, args) in events do
+                    match addr, args with
+                    | "/percadyn/bpm", v :: _ -> cmds <- Cmd.ofMsg (SetBpm v) :: cmds
+                    | "/percadyn/play", _ -> cmds <- Cmd.ofMsg (PlayInDirection Forward) :: cmds
+                    | "/percadyn/reverse", _ -> cmds <- Cmd.ofMsg (PlayInDirection Reverse) :: cmds
+                    | "/percadyn/stop", _ -> cmds <- Cmd.ofMsg StopTransport :: cmds
+                    | "/percadyn/step", v :: _ when v < 0.0 -> cmds <- Cmd.ofMsg (ManualStep Reverse) :: cmds
+                    | "/percadyn/step", _ -> cmds <- Cmd.ofMsg (ManualStep Forward) :: cmds
+                    | "/percadyn/cell", x :: y :: _ ->
+                        cmds <- Cmd.ofMsg (PaintCell (model.SelectedTrackId, int x, int y, true)) :: cmds
+                    | path, _ when path.StartsWith("/percadyn/track/") ->
+                        let parts = path.Split('/')
+                        if parts.Length >= 5 then
+                            match Int32.TryParse(parts.[3]) with
+                            | true, idx when idx >= 0 && idx < model.Project.Tracks.Length ->
+                                let tid = model.Project.Tracks.[idx].Id
+                                match parts.[4], args with
+                                | "mute", _ -> cmds <- Cmd.ofMsg (ToggleTrackMute tid) :: cmds
+                                | "solo", _ -> cmds <- Cmd.ofMsg (ToggleTrackSolo tid) :: cmds
+                                | "vol", v :: _ ->
+                                    let db = if v >= 0.0 && v <= 1.0 then -48.0 + v * 54.0 else v
+                                    cmds <- Cmd.ofMsg (SetTrackVolume (tid, db)) :: cmds
+                                | _ -> ()
+                            | _ -> ()
+                    | _ -> ()
+                { model with LastOscMessage = Some summary }, Cmd.batch (List.rev cmds)
 
         | DevicesLoaded (ins, outs, midis) ->
             { model with AudioInputs = ins; AudioOutputs = outs; MidiOutputs = midis }, Cmd.none
@@ -1081,7 +1304,7 @@ module State =
         | CloseModal -> { model with Modal = NoModal }, Cmd.none
         | ClearToast -> { model with Toast = None }, Cmd.none
 
-    /// Elmish subscription for real-time 20Hz metering & registering the global dispatch ref.
+    /// Elmish subscriptions: 20Hz peak metering + 7Hz inbound UDP OSC 1.0 polling.
     let subscribe (_model: Model) : Sub<Msg> =
         let meterSub (dispatch: Msg -> unit) =
             dispatchRef <- Some dispatch
@@ -1098,4 +1321,28 @@ module State =
                 )
             { new IDisposable with
                 member _.Dispose() = Browser.Dom.window.clearInterval timerId }
-        [ [ "meters" ], meterSub ]
+
+        let oscSub (dispatch: Msg -> unit) =
+            let mutable inflight = false
+            let timerId =
+                Browser.Dom.window.setInterval(
+                    (fun () ->
+                        match latestModelRef with
+                        | Some m when m.NativeHost.IsSome && m.Project.Audio.Osc.Enabled && not inflight ->
+                            inflight <- true
+                            NativeBridge.pollOscEvents m.Project.Audio.NativeHostUrl
+                            |> fun p ->
+                                p.``then``(fun evs ->
+                                    inflight <- false
+                                    if not evs.IsEmpty then dispatch (OscEventsReceived evs))
+                                |> ignore
+                        | _ -> ()),
+                    140
+                )
+            { new IDisposable with
+                member _.Dispose() = Browser.Dom.window.clearInterval timerId }
+
+        [
+            [ "meters" ], meterSub
+            [ "osc" ], oscSub
+        ]

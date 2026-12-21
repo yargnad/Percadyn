@@ -108,3 +108,42 @@ let ``SemVer update checker detects newer release tags accurately`` () =
     Assert.False(Presets.isNewerVersion "1.1.0" "v1.1.0")
     Assert.False(Presets.isNewerVersion "1.1.0" "v1.0.9")
     Assert.False(Presets.isNewerVersion "1.1.0" "invalid")
+
+[<Fact>]
+let ``VideoTrack, OSC settings, and plugin ignore list round-trip cleanly`` () =
+    let baseDoc = Presets.defaultProject ()
+    let modified =
+        { baseDoc with
+            Audio =
+                { baseDoc.Audio with
+                    SafePluginScan = true
+                    IgnoredPlugins = [ "Waves"; "iLokDemo.vst3" ]
+                    Osc =
+                        { baseDoc.Audio.Osc with
+                            Enabled = true
+                            ListenPort = 8010
+                            TargetHost = "192.168.1.50"
+                            TargetPort = 9010
+                            SendNotes = true
+                            SendClock = false } } }
+    let json = ProjectCodec.encode modified
+    Assert.Contains("\"kind\": \"video\"", json)
+    Assert.Contains("\"safePluginScan\": true", json)
+    Assert.Contains("\"Waves\"", json)
+    Assert.Contains("\"listenPort\": 8010", json)
+
+    match ProjectCodec.decode json with
+    | Error err -> Assert.Fail("Failed to decode v1.2.0 project: " + err)
+    | Ok decoded ->
+        Assert.True(decoded.Audio.SafePluginScan)
+        Assert.Equal<string list>([ "Waves"; "iLokDemo.vst3" ], decoded.Audio.IgnoredPlugins)
+        Assert.Equal(8010, decoded.Audio.Osc.ListenPort)
+        Assert.Equal("192.168.1.50", decoded.Audio.Osc.TargetHost)
+        Assert.Equal(9010, decoded.Audio.Osc.TargetPort)
+        Assert.False(decoded.Audio.Osc.SendClock)
+        let videoOpt =
+            decoded.Tracks
+            |> List.tryPick (fun t -> match t.Kind with VideoTrack v -> Some v | _ -> None)
+        Assert.True(videoOpt.IsSome)
+        Assert.Equal(ReactionLattice, videoOpt.Value.Engine)
+

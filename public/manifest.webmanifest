@@ -1,0 +1,20 @@
+{
+  "name": "Percadyn Studio",
+  "short_name": "Percadyn",
+  "description": "Time-Symmetric Permutation Cellular Automata DAW, Audio Recorder, OSC Controller, and Live Video Synthesizer.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#141517",
+  "theme_color": "#141517",
+  "categories": ["music", "audio", "entertainment", "utilities"],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

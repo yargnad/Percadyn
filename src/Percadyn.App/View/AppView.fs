@@ -277,6 +277,7 @@ module AppView =
                             prop.children [
                                 Html.button [ prop.id "btn-add-pca-track"; prop.className "hw-btn xs active-amber"; prop.onClick (fun _ -> dispatch AddPcaTrack); prop.text "+ PCA" ]
                                 Html.button [ prop.id "btn-add-audio-track"; prop.className "hw-btn xs"; prop.onClick (fun _ -> dispatch AddAudioTrack); prop.text "+ Audio" ]
+                                Html.button [ prop.id "btn-add-video-track"; prop.className "hw-btn xs"; prop.onClick (fun _ -> dispatch AddVideoTrack); prop.text "+ Video" ]
                             ]
                         ]
                     ]
@@ -296,6 +297,10 @@ module AppView =
                                 | AudioTrack clips ->
                                     sprintf "%d clip%s" clips.Length (if clips.Length = 1 then "" else "s"),
                                     Html.span [ prop.className "format-tag audio"; prop.text "AUDIO" ],
+                                    None
+                                | VideoTrack vcfg ->
+                                    sprintf "%s · 60fps" (Presets.videoEngineName vcfg.Engine),
+                                    Html.span [ prop.className "format-tag video"; prop.text "VIDEO" ],
                                     None
                             Html.div [
                                 prop.key t.Id
@@ -387,7 +392,7 @@ module AppView =
         Html.nav [
             prop.className "mobile-nav-bar"
             prop.children [
-                tabBtn "nav-tab-lattice" ("Lattice · " + selectedTrackName) TabLattice
+                tabBtn "nav-tab-lattice" ("Stage · " + selectedTrackName) TabLattice
                 tabBtn "nav-tab-tracks" (sprintf "Tracks (%d)" model.Project.Tracks.Length) TabTracks
                 tabBtn "nav-tab-rack" "Synth & FX" TabRack
                 tabBtn "nav-tab-mixer" "Mixer" TabMixer
@@ -424,6 +429,17 @@ module AppView =
                                     match track.Kind with
                                     | PcaTrack (pca, _) -> PcaCanvas.pcaStageView model track pca dispatch
                                     | AudioTrack clips -> PcaCanvas.audioStageView model track clips dispatch
+                                    | VideoTrack vcfg ->
+                                        VideoCanvas.VideoStage(
+                                            track,
+                                            vcfg,
+                                            model.Project.Tracks,
+                                            model.IsPlaying,
+                                            model.Project.Transport.Bpm,
+                                            model.PlayheadStep,
+                                            model.IsRecordingVideo,
+                                            dispatch
+                                        )
                                 | None -> Html.none
                             ]
                         ]

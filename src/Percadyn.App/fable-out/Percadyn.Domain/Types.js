@@ -268,6 +268,41 @@ export function TrackMixer_$reflection() {
     return record_type("Percadyn.Domain.TrackMixer", [], TrackMixer, () => [["VolumeDb", float64_type], ["Pan", float64_type], ["Mute", bool_type], ["Solo", bool_type], ["RecordArm", bool_type], ["MonitorInput", bool_type], ["SendReverb", float64_type], ["SendDelay", float64_type]]);
 }
 
+export class VideoSynthEngine extends Union {
+    constructor(tag, fields) {
+        super();
+        this.tag = tag;
+        this.fields = fields;
+    }
+    cases() {
+        return ["ReactionLattice", "KaleidoScope", "OscilloLissajous", "SpectralTerrain", "CyberFeedback"];
+    }
+}
+
+export function VideoSynthEngine_$reflection() {
+    return union_type("Percadyn.Domain.VideoSynthEngine", [], VideoSynthEngine, () => [[], [], [], [], []]);
+}
+
+export class VideoTrackConfig extends Record {
+    constructor(Engine, SourceTrackId, AudioReactivity, PcaCoupling, Feedback, Symmetry, Speed, HueShift, Scanlines, Bloom) {
+        super();
+        this.Engine = Engine;
+        this.SourceTrackId = SourceTrackId;
+        this.AudioReactivity = AudioReactivity;
+        this.PcaCoupling = PcaCoupling;
+        this.Feedback = Feedback;
+        this.Symmetry = (Symmetry | 0);
+        this.Speed = Speed;
+        this.HueShift = HueShift;
+        this.Scanlines = Scanlines;
+        this.Bloom = Bloom;
+    }
+}
+
+export function VideoTrackConfig_$reflection() {
+    return record_type("Percadyn.Domain.VideoTrackConfig", [], VideoTrackConfig, () => [["Engine", VideoSynthEngine_$reflection()], ["SourceTrackId", option_type(string_type)], ["AudioReactivity", float64_type], ["PcaCoupling", float64_type], ["Feedback", float64_type], ["Symmetry", int32_type], ["Speed", float64_type], ["HueShift", float64_type], ["Scanlines", float64_type], ["Bloom", float64_type]]);
+}
+
 export class TrackKind extends Union {
     constructor(tag, fields) {
         super();
@@ -275,12 +310,12 @@ export class TrackKind extends Union {
         this.fields = fields;
     }
     cases() {
-        return ["PcaTrack", "AudioTrack"];
+        return ["PcaTrack", "AudioTrack", "VideoTrack"];
     }
 }
 
 export function TrackKind_$reflection() {
-    return union_type("Percadyn.Domain.TrackKind", [], TrackKind, () => [[["Item1", PcaTrackConfig_$reflection()], ["Item2", InstrumentConfig_$reflection()]], [["Item", list_type(AudioClip_$reflection())]]]);
+    return union_type("Percadyn.Domain.TrackKind", [], TrackKind, () => [[["Item1", PcaTrackConfig_$reflection()], ["Item2", InstrumentConfig_$reflection()]], [["Item", list_type(AudioClip_$reflection())]], [["Item", VideoTrackConfig_$reflection()]]]);
 }
 
 export class Track extends Record {
@@ -315,8 +350,24 @@ export function PluginPaths_$reflection() {
     return record_type("Percadyn.Domain.PluginPaths", [], PluginPaths, () => [["Vst3", list_type(string_type)], ["Au", list_type(string_type)], ["Clap", list_type(string_type)], ["Lv2", list_type(string_type)], ["Ladspa", list_type(string_type)], ["Wam2", list_type(string_type)]]);
 }
 
+export class OscSettings extends Record {
+    constructor(Enabled, ListenPort, TargetHost, TargetPort, SendNotes, SendClock) {
+        super();
+        this.Enabled = Enabled;
+        this.ListenPort = (ListenPort | 0);
+        this.TargetHost = TargetHost;
+        this.TargetPort = (TargetPort | 0);
+        this.SendNotes = SendNotes;
+        this.SendClock = SendClock;
+    }
+}
+
+export function OscSettings_$reflection() {
+    return record_type("Percadyn.Domain.OscSettings", [], OscSettings, () => [["Enabled", bool_type], ["ListenPort", int32_type], ["TargetHost", string_type], ["TargetPort", int32_type], ["SendNotes", bool_type], ["SendClock", bool_type]]);
+}
+
 export class AudioSettings extends Record {
-    constructor(Backend, NativeHostUrl, SampleRate, BufferSize, BitDepth, LookaheadMs, InputDeviceId, OutputDeviceId, TuningHz, PluginPaths) {
+    constructor(Backend, NativeHostUrl, SampleRate, BufferSize, BitDepth, LookaheadMs, InputDeviceId, OutputDeviceId, TuningHz, SafePluginScan, IgnoredPlugins, PluginPaths, Osc) {
         super();
         this.Backend = Backend;
         this.NativeHostUrl = NativeHostUrl;
@@ -327,12 +378,15 @@ export class AudioSettings extends Record {
         this.InputDeviceId = InputDeviceId;
         this.OutputDeviceId = OutputDeviceId;
         this.TuningHz = TuningHz;
+        this.SafePluginScan = SafePluginScan;
+        this.IgnoredPlugins = IgnoredPlugins;
         this.PluginPaths = PluginPaths;
+        this.Osc = Osc;
     }
 }
 
 export function AudioSettings_$reflection() {
-    return record_type("Percadyn.Domain.AudioSettings", [], AudioSettings, () => [["Backend", AudioBackendMode_$reflection()], ["NativeHostUrl", string_type], ["SampleRate", int32_type], ["BufferSize", int32_type], ["BitDepth", int32_type], ["LookaheadMs", float64_type], ["InputDeviceId", string_type], ["OutputDeviceId", string_type], ["TuningHz", float64_type], ["PluginPaths", PluginPaths_$reflection()]]);
+    return record_type("Percadyn.Domain.AudioSettings", [], AudioSettings, () => [["Backend", AudioBackendMode_$reflection()], ["NativeHostUrl", string_type], ["SampleRate", int32_type], ["BufferSize", int32_type], ["BitDepth", int32_type], ["LookaheadMs", float64_type], ["InputDeviceId", string_type], ["OutputDeviceId", string_type], ["TuningHz", float64_type], ["SafePluginScan", bool_type], ["IgnoredPlugins", list_type(string_type)], ["PluginPaths", PluginPaths_$reflection()], ["Osc", OscSettings_$reflection()]]);
 }
 
 export class TimeSignature extends Record {

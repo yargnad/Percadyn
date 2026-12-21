@@ -186,11 +186,38 @@ try {
     }
   }
 
+  # --- 6. Local URI Registration (http://percadyn.local:$Port) ---
+  $HostsFile = "$env:SystemRoot\System32\drivers\etc\hosts"
+  $LocalUriStatus = "Run $Prefix\register-local-uri.cmd as Administrator to enable http://percadyn.local:$Port"
+  $RegHelper = @"
+@echo off
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile -Command \"if (-not (Select-String -Path ''C:\Windows\System32\drivers\etc\hosts'' -Pattern ''percadyn\.local'' -Quiet)) { Add-Content -Path ''C:\Windows\System32\drivers\etc\hosts'' -Value ''`r`n127.0.0.1 percadyn.local'' }; Write-Host ''Registered http://percadyn.local:$Port'' -ForegroundColor Green; Start-Sleep -Seconds 2\"'"
+"@
+  Set-Content -Path "$Prefix\register-local-uri.cmd" -Value $RegHelper -Encoding ASCII
+
+  try {
+    if (Test-Path $HostsFile) {
+      $hasEntry = Select-String -Path $HostsFile -Pattern "(^|\s)percadyn\.local(\s|$)" -Quiet
+      if ($hasEntry) {
+        $LocalUriStatus = "http://percadyn.local:$Port"
+      } else {
+        $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        if ($isAdmin) {
+          Add-Content -Path $HostsFile -Value "`r`n127.0.0.1 percadyn.local"
+          $LocalUriStatus = "http://percadyn.local:$Port (registered!)"
+        }
+      }
+    }
+  } catch {
+    # Non-fatal if hosts file is locked by antivirus or requires UAC
+  }
+
   Write-Ok "============================================================"
-  Write-Ok " Percadyn Studio installed successfully!"
+  Write-Ok " Percadyn Studio v1.2.0 installed successfully!"
   Write-Ok "============================================================"
   Write-Host "  Start Menu / Desktop : Percadyn Studio"
   Write-Host "  CLI Command          : percadyn-studio"
+  Write-Host "  Local URI            : $LocalUriStatus"
   Write-Host "  Project Schema       : $Prefix\schemas\percadyn.project.schema.json"
 } finally {
   if (Test-Path $WorkDir) { Remove-Item -Recurse -Force $WorkDir }

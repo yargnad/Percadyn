@@ -9,6 +9,7 @@ import { AudioClip } from "../Percadyn.Domain/Types.js";
 import { map as map_1 } from "../fable_modules/fable-library-js.4.24.0/Array.js";
 import { record_type, array_type, class_type, string_type, float64_type } from "../fable_modules/fable-library-js.4.24.0/Reflection.js";
 import { ofList } from "../fable_modules/fable-library-js.4.24.0/Map.js";
+import { videoSynth } from "../../js/videoSynth.js";
 
 export function ensureContext(sampleRate) {
     audioEngine.ensureContext(sampleRate);
@@ -143,5 +144,14 @@ export function getMeters(trackIds) {
     }, trackIds), {
         Compare: comparePrimitives,
     }), scope);
+}
+
+export function startVideoRecording() {
+    const res = videoSynth.startRecording();
+    return [res.ok, toString(res.message)];
+}
+
+export function stopVideoRecording() {
+    return videoSynth.stopRecording();
 }
 

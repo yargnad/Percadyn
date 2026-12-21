@@ -43,7 +43,7 @@ jobs:
       - name: Assemble self-contained release archive (includes prebuilt dist/)
         run: |
           mkdir -p release-stage/percadyn
-          cp -r dist native schemas examples src tests .vscode package.json vite.config.js index.html global.json README.md install.sh install.ps1 release-stage/percadyn/
+          cp -r dist public native schemas examples src tests .vscode package.json vite.config.js index.html global.json README.md install.sh install.ps1 release-stage/percadyn/
           rm -rf release-stage/percadyn/native/build
           (cd release-stage && zip -rq ../percadyn-studio.zip percadyn)
 

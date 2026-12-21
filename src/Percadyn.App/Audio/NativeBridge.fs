@@ -4,8 +4,7 @@ open Fable.Core
 open Fable.Core.JsInterop
 open Percadyn.Domain
 
-/// Client bridge to the cross-platform C++20 percadyn-host native plugin & audio daemon.
-/// Enables live scanning, loading, and parameter automation of VST3, AU, CLAP, LV2, and LADSPA plugins.
+/// Client bridge to the cross-platform C++20 percadyn-host native plugin, ignore-list, and UDP OSC 1.0 daemon.
 module NativeBridge =
 
     type HostStatus = {
@@ -15,6 +14,11 @@ module NativeBridge =
         SupportedFormats: string list
         AudioBackend: string
         ScannedCount: int
+        IgnoredCount: int
+        LocalUri: string
+        HasLocalDomain: bool
+        OscListening: bool
+        OscListenPort: int
     }
 
     [<Emit("fetch($0, $1)")>]
@@ -47,7 +51,9 @@ module NativeBridge =
 
     let private apiEndpoint (baseUrl: string) (route: string) : string =
         let trimmed = baseUrl.TrimEnd('/')
-        if trimmed = "http://127.0.0.1:47820" || trimmed = "http://localhost:47820" then
+        if trimmed = "http://127.0.0.1:47820"
+           || trimmed = "http://localhost:47820"
+           || trimmed = "http://percadyn.local:47820" then
             "/native-api" + route
         else
             trimmed + "/api" + route
@@ -68,13 +74,18 @@ module NativeBridge =
                             Platform = string data?platform
                             SupportedFormats = fmts |> Array.toList
                             AudioBackend = string data?audioBackend
-                            ScannedCount = unbox<int> data?scannedCount
+                            ScannedCount = if isNull data?scannedCount then 0 else unbox<int> data?scannedCount
+                            IgnoredCount = if isNull data?ignoredCount then 0 else unbox<int> data?ignoredCount
+                            LocalUri = if isNull data?localUri then "http://127.0.0.1:47820" else string data?localUri
+                            HasLocalDomain = if isNull data?hasLocalDomain then false else unbox<bool> data?hasLocalDomain
+                            OscListening = if isNull data?oscListening then false else unbox<bool> data?oscListening
+                            OscListenPort = if isNull data?oscListenPort then 8000 else unbox<int> data?oscListenPort
                         })
                 else
                     JS.Constructors.Promise.resolve None)
         p2?``catch``(fun _ -> None)
 
-    let scanPlugins (baseUrl: string) (paths: PluginPaths) : JS.Promise<DiscoveredPlugin list> =
+    let scanPlugins (baseUrl: string) (paths: PluginPaths) (safeScan: bool) (ignored: string list) : JS.Promise<DiscoveredPlugin list> =
         let url = apiEndpoint baseUrl "/plugins/scan"
         let body =
             JS.JSON.stringify (
@@ -84,6 +95,8 @@ module NativeBridge =
                     "clap" ==> List.toArray paths.Clap
                     "lv2" ==> List.toArray paths.Lv2
                     "ladspa" ==> List.toArray paths.Ladspa
+                    "safeScan" ==> safeScan
+                    "ignored" ==> List.toArray ignored
                 ]
             )
         let opts =
@@ -103,6 +116,113 @@ module NativeBridge =
                 else
                     JS.Constructors.Promise.resolve [])
         p2?``catch``(fun _ -> [])
+
+    let fetchIgnoredPlugins (baseUrl: string) : JS.Promise<string list> =
+        let url = apiEndpoint baseUrl "/plugins/ignore"
+        let opts = createObj [ "method" ==> "GET" ]
+        let p = jsFetch url opts
+        let p2 : JS.Promise<string list> =
+            p?``then``(fun (resp: obj) ->
+                if unbox<bool> resp?ok then
+                    let jp : JS.Promise<obj> = resp?json()
+                    jp?``then``(fun (data: obj) ->
+                        let arr : string array = if isNull data?ignored then [||] else data?ignored
+                        arr |> Array.toList)
+                else
+                    JS.Constructors.Promise.resolve [])
+        p2?``catch``(fun _ -> [])
+
+    let mutateIgnoredPlugins (baseUrl: string) (action: string) (pattern: string) : JS.Promise<string list> =
+        let url = apiEndpoint baseUrl "/plugins/ignore"
+        let body =
+            JS.JSON.stringify (
+                createObj [
+                    "action" ==> action
+                    "pattern" ==> pattern
+                ]
+            )
+        let opts =
+            createObj [
+                "method" ==> "POST"
+                "headers" ==> createObj [ "Content-Type" ==> "application/json" ]
+                "body" ==> body
+            ]
+        let p = jsFetch url opts
+        let p2 : JS.Promise<string list> =
+            p?``then``(fun (resp: obj) ->
+                if unbox<bool> resp?ok then
+                    let jp : JS.Promise<obj> = resp?json()
+                    jp?``then``(fun (data: obj) ->
+                        let arr : string array = if isNull data?ignored then [||] else data?ignored
+                        arr |> Array.toList)
+                else
+                    JS.Constructors.Promise.resolve [])
+        p2?``catch``(fun _ -> [])
+
+    let configureOsc (baseUrl: string) (osc: OscSettings) : JS.Promise<bool> =
+        let url = apiEndpoint baseUrl "/osc/config"
+        let body =
+            JS.JSON.stringify (
+                createObj [
+                    "enabled" ==> osc.Enabled
+                    "listenPort" ==> osc.ListenPort
+                    "targetHost" ==> osc.TargetHost
+                    "targetPort" ==> osc.TargetPort
+                ]
+            )
+        let opts =
+            createObj [
+                "method" ==> "POST"
+                "headers" ==> createObj [ "Content-Type" ==> "application/json" ]
+                "body" ==> body
+            ]
+        let p = jsFetch url opts
+        let p2 : JS.Promise<bool> =
+            p?``then``(fun (resp: obj) -> unbox<bool> resp?ok)
+        p2?``catch``(fun _ -> false)
+
+    let pollOscEvents (baseUrl: string) : JS.Promise<(string * float list) list> =
+        let url = apiEndpoint baseUrl "/osc/events"
+        let opts = createObj [ "method" ==> "GET" ]
+        let p = jsFetch url opts
+        let p2 : JS.Promise<(string * float list) list> =
+            p?``then``(fun (resp: obj) ->
+                if unbox<bool> resp?ok then
+                    let jp : JS.Promise<obj> = resp?json()
+                    jp?``then``(fun (data: obj) ->
+                        let arr : obj array = if isNull data?events then [||] else data?events
+                        arr
+                        |> Array.map (fun ev ->
+                            let addr = string ev?address
+                            let rawArgs : obj array = if isNull ev?args then [||] else ev?args
+                            let nums =
+                                rawArgs
+                                |> Array.choose (fun a ->
+                                    if jsTypeof a = "number" then Some (unbox<float> a)
+                                    else None)
+                                |> Array.toList
+                            addr, nums)
+                        |> Array.toList)
+                else
+                    JS.Constructors.Promise.resolve [])
+        p2?``catch``(fun _ -> [])
+
+    let sendOsc (baseUrl: string) (address: string) (args: float list) : unit =
+        let url = apiEndpoint baseUrl "/osc/send"
+        let body =
+            JS.JSON.stringify (
+                createObj [
+                    "address" ==> address
+                    "args" ==> List.toArray args
+                ]
+            )
+        let opts =
+            createObj [
+                "method" ==> "POST"
+                "headers" ==> createObj [ "Content-Type" ==> "application/json" ]
+                "body" ==> body
+            ]
+        jsFetch url opts |> fun p -> p?``catch``(fun _ -> ()) |> ignore
 
     type ReleaseInfo = {
         TagName: string

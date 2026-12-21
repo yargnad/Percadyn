@@ -1479,3 +1479,151 @@ button.brand-lockup.has-update:hover {
     box-shadow: 0 0 14px rgba(91, 185, 140, 0.75);
   }
 }
+
+/* ============================================================================
+   v1.2.0: Video Synthesizer Stage, Skip List Chips & OSC Reference
+   ============================================================================ */
+.format-tag.video {
+  background: rgba(200, 168, 107, 0.16);
+  color: #e6c684;
+  border-color: rgba(200, 168, 107, 0.42);
+}
+
+.video-stage {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: #0b0c0e;
+}
+
+.video-stage .canvas-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 7px 12px;
+  background: #17191e;
+  border-bottom: 1px solid var(--border-hairline);
+  flex-shrink: 0;
+}
+
+.video-stage:fullscreen {
+  background: #000;
+}
+
+.video-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: #090a0c;
+}
+
+.video-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.video-hud {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.hud-pill {
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(14, 16, 20, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: #e6e2d8;
+}
+
+.hud-pill.hud-rec {
+  background: rgba(217, 83, 79, 0.25);
+  border-color: rgba(217, 83, 79, 0.7);
+  color: #ffb8b5;
+}
+
+.video-stage-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  background: #14161b;
+  border-top: 1px solid var(--border-hairline);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.plugin-skip-btn {
+  color: #d89a97;
+  border-color: rgba(217, 83, 79, 0.28);
+}
+
+.plugin-skip-btn:hover {
+  background: rgba(217, 83, 79, 0.18);
+  border-color: rgba(217, 83, 79, 0.55);
+  color: #ffd3d1;
+}
+
+.ignore-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.ignore-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(217, 83, 79, 0.12);
+  border: 1px solid rgba(217, 83, 79, 0.35);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #f0cbc9;
+}
+
+.ignore-chip-remove {
+  background: transparent;
+  border: none;
+  color: #ff9c98;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.ignore-chip-remove:hover {
+  color: #fff;
+}
+
+.osc-ref-box {
+  margin: 0;
+  padding: 11px 13px;
+  border-radius: var(--radius-md);
+  background: #0c0e11;
+  border: 1px solid var(--border-strong);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: #c8c4b8;
+  overflow-x: auto;
+  user-select: text;
+}
+

@@ -74,6 +74,13 @@ module Modals =
                                                 prop.text fmt
                                             ]
                                         Html.button [
+                                            prop.id "btn-toggle-safe-scan"
+                                            prop.className (if model.Project.Audio.SafePluginScan then "hw-btn sm active-sage" else "hw-btn sm")
+                                            prop.title "Safe Scan reads VST3 moduleinfo.json / bundle metadata without invoking LoadLibrary/InitDll (prevents iLok/license auth popups)"
+                                            prop.onClick (fun _ -> dispatch ToggleSafePluginScan)
+                                            prop.text (if model.Project.Audio.SafePluginScan then "🛡 Safe Scan: ON" else "⚠ Deep DLL Scan")
+                                        ]
+                                        Html.button [
                                             prop.id "btn-rescan-native-plugins"
                                             prop.className "hw-btn sm active-sage"
                                             prop.style [ style.marginLeft length.auto ]
@@ -95,6 +102,36 @@ module Modals =
                                         ]
                                         prop.text (sprintf "Native percadyn-host not detected at %s. Built-in DSP synths, FX, MIDI, and WAM2 plugins are active. Start percadyn-host to scan local VST3, AU, CLAP, LV2, and LADSPA binaries." model.Project.Audio.NativeHostUrl)
                                     ]
+                                else
+                                    Html.div [
+                                        prop.style [
+                                            style.display.flex
+                                            style.alignItems.center
+                                            style.justifyContent.spaceBetween
+                                            style.gap 8
+                                            style.padding (7, 11)
+                                            style.borderRadius 6
+                                            style.backgroundColor "rgba(91, 185, 140, 0.08)"
+                                            style.border (1, borderStyle.solid, "rgba(91, 185, 140, 0.22)")
+                                            style.fontSize 11
+                                            style.color "var(--text-secondary)"
+                                        ]
+                                        prop.children [
+                                            Html.span [
+                                                prop.text (
+                                                    if model.Project.Audio.SafePluginScan then
+                                                        sprintf "Safe Scan ON (zero license/iLok DLL popups) · %d skipped pattern(s). Click ⊘ Skip on any plugin to permanently ignore it." model.Project.Audio.IgnoredPlugins.Length
+                                                    else
+                                                        sprintf "Deep DLL Probe mode · %d skipped pattern(s)." model.Project.Audio.IgnoredPlugins.Length
+                                                )
+                                            ]
+                                            Html.button [
+                                                prop.className "hw-btn xs"
+                                                prop.onClick (fun _ -> dispatch (OpenSettings "plugins"))
+                                                prop.text (sprintf "Manage Skipped (%d)" model.Project.Audio.IgnoredPlugins.Length)
+                                            ]
+                                        ]
+                                    ]
 
                                 Html.div [
                                     prop.className "plugin-grid"
@@ -106,6 +143,7 @@ module Modals =
                                             ]
                                         else
                                             for p in filtered do
+                                                let isNativePlugin = p.Format <> BuiltIn && p.Format <> WAM2 && p.Format <> MIDI
                                                 Html.div [
                                                     prop.key (p.PluginId + ProjectCodec.formatToString p.Format)
                                                     prop.className "plugin-item"
@@ -115,7 +153,21 @@ module Modals =
                                                             prop.style [ style.display.flex; style.alignItems.center; style.justifyContent.spaceBetween; style.gap 6 ]
                                                             prop.children [
                                                                 Html.span [ prop.style [ style.fontWeight 700; style.fontSize 12.5 ]; prop.text p.Name ]
-                                                                Components.formatBadge p.Format
+                                                                Html.div [
+                                                                    prop.style [ style.display.flex; style.alignItems.center; style.gap 4 ]
+                                                                    prop.children [
+                                                                        Components.formatBadge p.Format
+                                                                        if isNativePlugin then
+                                                                            Html.button [
+                                                                                prop.className "hw-btn xs ghost plugin-skip-btn"
+                                                                                prop.title (sprintf "Permanently skip '%s' during future plugin scans (prevents auth popups)" p.Name)
+                                                                                prop.onClick (fun ev ->
+                                                                                    ev.stopPropagation()
+                                                                                    dispatch (SkipPluginPattern p.Name))
+                                                                                prop.text "⊘ Skip"
+                                                                            ]
+                                                                    ]
+                                                                ]
                                                             ]
                                                         ]
                                                         Html.span [ prop.style [ style.fontSize 11; style.color "var(--text-secondary)" ]; prop.text (sprintf "%s · %s" p.Vendor p.Category) ]
@@ -156,12 +208,13 @@ module Modals =
                             prop.className "modal-header"
                             prop.children [
                                 Html.div [
-                                    prop.style [ style.display.flex; style.alignItems.center; style.gap 8 ]
+                                    prop.style [ style.display.flex; style.alignItems.center; style.flexWrap.wrap; style.gap 6 ]
                                     prop.children [
-                                        Html.h2 [ prop.className "modal-title"; prop.text "DAW & Audio Engine Settings" ]
+                                        Html.h2 [ prop.className "modal-title"; prop.text "DAW Settings" ]
                                         tabBtn "audio" "Audio & I/O"
                                         tabBtn "project" "Project & Clock"
-                                        tabBtn "plugins" "Plugin Paths (VST3/AU/CLAP/LV2)"
+                                        tabBtn "plugins" "Plugins & Skip List"
+                                        tabBtn "osc" "OSC (UDP)"
                                     ]
                                 ]
                                 Html.button [ prop.className "hw-btn sm"; prop.onClick (fun _ -> dispatch CloseModal); prop.text "× Close" ]
@@ -217,21 +270,210 @@ module Modals =
                                                 Html.label [ prop.className "field-label"; prop.text title ]
                                                 Html.textarea [
                                                     prop.className "field-textarea"
-                                                    prop.rows 3
+                                                    prop.rows 2
                                                     prop.value (String.concat "\n" paths)
                                                     prop.onChange (fun (s: string) -> dispatch (UpdatePluginPathText (fmt, s)))
                                                 ]
                                             ]
                                         ]
                                     Html.div [
-                                        prop.className "settings-grid"
+                                        prop.style [ style.display.flex; style.flexDirection.column; style.gap 12 ]
                                         prop.children [
-                                            pathBox "VST3" "VST3 Directories (.vst3)" model.Project.Audio.PluginPaths.Vst3
-                                            pathBox "AU" "macOS Audio Units (.component)" model.Project.Audio.PluginPaths.Au
-                                            pathBox "CLAP" "CLAP Open Standard (.clap)" model.Project.Audio.PluginPaths.Clap
-                                            pathBox "LV2" "LV2 Open Standard (.lv2)" model.Project.Audio.PluginPaths.Lv2
-                                            pathBox "LADSPA" "LADSPA Directories (.so/.dylib)" model.Project.Audio.PluginPaths.Ladspa
-                                            pathBox "WAM2" "WAM2 Web Audio Module URLs" model.Project.Audio.PluginPaths.Wam2
+                                            // Safe Scan & Persistent Ignore List Panel
+                                            Html.div [
+                                                prop.className "rack-module"
+                                                prop.children [
+                                                    Html.div [
+                                                        prop.className "rack-module-header"
+                                                        prop.children [
+                                                            Html.span [ prop.className "rack-module-title"; prop.text "Safe Scan & Permanently Skipped Plugins" ]
+                                                            Html.div [
+                                                                prop.style [ style.display.flex; style.gap 6 ]
+                                                                prop.children [
+                                                                    Html.button [
+                                                                        prop.id "btn-settings-safe-scan"
+                                                                        prop.className (if model.Project.Audio.SafePluginScan then "hw-btn xs active-sage" else "hw-btn xs")
+                                                                        prop.onClick (fun _ -> dispatch ToggleSafePluginScan)
+                                                                        prop.text (if model.Project.Audio.SafePluginScan then "🛡 Safe Scan ON" else "Safe Scan OFF")
+                                                                    ]
+                                                                    Html.button [
+                                                                        prop.id "btn-settings-deep-probe"
+                                                                        prop.className "hw-btn xs"
+                                                                        prop.title "Force one-time DLL factory probe on non-skipped plugins"
+                                                                        prop.onClick (fun _ -> dispatch DeepProbeNativePlugins)
+                                                                        prop.text "Deep Probe Non-Skipped"
+                                                                    ]
+                                                                ]
+                                                            ]
+                                                        ]
+                                                    ]
+                                                    Html.div [
+                                                        prop.className "rack-module-body"
+                                                        prop.children [
+                                                            Html.span [
+                                                                prop.style [ style.fontSize 11.5; style.color "var(--text-secondary)" ]
+                                                                prop.text "Add any plugin name, vendor, or filename substring (e.g. 'Waves', 'iLok', 'DemoSynth') to skip it before the DLL is ever touched. Saved persistently to plugin-ignore.json on the native host."
+                                                            ]
+                                                            Html.div [
+                                                                prop.style [ style.display.flex; style.gap 6 ]
+                                                                prop.children [
+                                                                    Html.input [
+                                                                        prop.id "input-ignore-pattern"
+                                                                        prop.className "field-input"
+                                                                        prop.placeholder "Plugin name or substring to skip (e.g. Waves, iLok, Demo)..."
+                                                                        prop.value model.NewIgnoreDraft
+                                                                        prop.onChange (fun (s: string) -> dispatch (SetNewIgnoreDraft s))
+                                                                    ]
+                                                                    Html.button [
+                                                                        prop.id "btn-add-ignore-pattern"
+                                                                        prop.className "hw-btn sm active-amber"
+                                                                        prop.onClick (fun _ ->
+                                                                            let trimmed = model.NewIgnoreDraft.Trim()
+                                                                            if trimmed.Length > 0 then
+                                                                                dispatch (SkipPluginPattern trimmed)
+                                                                                dispatch (SetNewIgnoreDraft ""))
+                                                                        prop.text "+ Skip Pattern"
+                                                                    ]
+                                                                ]
+                                                            ]
+                                                            Html.div [
+                                                                prop.className "ignore-chip-list"
+                                                                prop.children [
+                                                                    if model.Project.Audio.IgnoredPlugins.IsEmpty then
+                                                                        Html.span [ prop.style [ style.fontSize 11; style.color "var(--text-muted)" ]; prop.text "No skipped plugins yet." ]
+                                                                    else
+                                                                        for pat in model.Project.Audio.IgnoredPlugins do
+                                                                            Html.span [
+                                                                                prop.key pat
+                                                                                prop.className "ignore-chip"
+                                                                                prop.children [
+                                                                                    Html.span [ prop.text pat ]
+                                                                                    Html.button [
+                                                                                        prop.className "ignore-chip-remove"
+                                                                                        prop.title ("Un-skip " + pat)
+                                                                                        prop.onClick (fun _ -> dispatch (UnskipPluginPattern pat))
+                                                                                        prop.text "×"
+                                                                                    ]
+                                                                                ]
+                                                                            ]
+                                                                ]
+                                                            ]
+                                                        ]
+                                                    ]
+                                                ]
+                                            ]
+                                            Html.div [
+                                                prop.className "settings-grid"
+                                                prop.children [
+                                                    pathBox "VST3" "VST3 Directories (.vst3)" model.Project.Audio.PluginPaths.Vst3
+                                                    pathBox "AU" "macOS Audio Units (.component)" model.Project.Audio.PluginPaths.Au
+                                                    pathBox "CLAP" "CLAP Open Standard (.clap)" model.Project.Audio.PluginPaths.Clap
+                                                    pathBox "LV2" "LV2 Open Standard (.lv2)" model.Project.Audio.PluginPaths.Lv2
+                                                    pathBox "LADSPA" "LADSPA Directories (.so/.dylib)" model.Project.Audio.PluginPaths.Ladspa
+                                                    pathBox "WAM2" "WAM2 Web Audio Module URLs" model.Project.Audio.PluginPaths.Wam2
+                                                ]
+                                            ]
+                                        ]
+                                    ]
+                                | "osc" ->
+                                    let osc = model.Project.Audio.Osc
+                                    Html.div [
+                                        prop.style [ style.display.flex; style.flexDirection.column; style.gap 12 ]
+                                        prop.children [
+                                            Html.div [
+                                                prop.className "settings-grid"
+                                                prop.children [
+                                                    Html.div [
+                                                        prop.className "field-group"
+                                                        prop.children [
+                                                            Html.label [ prop.className "field-label"; prop.text "UDP OSC 1.0 Bridge" ]
+                                                            Html.button [
+                                                                prop.id "btn-osc-toggle"
+                                                                prop.className (if osc.Enabled then "hw-btn sm active-sage" else "hw-btn sm")
+                                                                prop.onClick (fun _ -> dispatch (UpdateOscSettings (fun o -> { o with Enabled = not o.Enabled })))
+                                                                prop.text (if osc.Enabled then "● OSC Enabled" else "○ OSC Disabled")
+                                                            ]
+                                                        ]
+                                                    ]
+                                                    Html.div [
+                                                        prop.className "field-group"
+                                                        prop.children [
+                                                            Html.label [ prop.className "field-label"; prop.text "Inbound Listen Port (UDP)" ]
+                                                            Components.NumericCommitInput("osc-listen-port", "field-input", float osc.ListenPort, 1024.0, 65535.0, 1.0, 0, None, fun v ->
+                                                                dispatch (UpdateOscSettings (fun o -> { o with ListenPort = int (Math.Round v) })))
+                                                        ]
+                                                    ]
+                                                    Html.div [
+                                                        prop.className "field-group"
+                                                        prop.children [
+                                                            Html.label [ prop.className "field-label"; prop.text "Outbound Target Host" ]
+                                                            Html.input [
+                                                                prop.id "osc-target-host"
+                                                                prop.className "field-input"
+                                                                prop.value osc.TargetHost
+                                                                prop.onChange (fun (s: string) -> dispatch (UpdateOscSettings (fun o -> { o with TargetHost = s })))
+                                                            ]
+                                                        ]
+                                                    ]
+                                                    Html.div [
+                                                        prop.className "field-group"
+                                                        prop.children [
+                                                            Html.label [ prop.className "field-label"; prop.text "Outbound Target Port (UDP)" ]
+                                                            Components.NumericCommitInput("osc-target-port", "field-input", float osc.TargetPort, 1024.0, 65535.0, 1.0, 0, None, fun v ->
+                                                                dispatch (UpdateOscSettings (fun o -> { o with TargetPort = int (Math.Round v) })))
+                                                        ]
+                                                    ]
+                                                    Html.div [
+                                                        prop.className "field-group"
+                                                        prop.children [
+                                                            Html.label [ prop.className "field-label"; prop.text "Broadcast Outbound Notes" ]
+                                                            Html.button [
+                                                                prop.className (if osc.SendNotes then "hw-btn sm active-amber" else "hw-btn sm")
+                                                                prop.onClick (fun _ -> dispatch (UpdateOscSettings (fun o -> { o with SendNotes = not o.SendNotes })))
+                                                                prop.text (if osc.SendNotes then "Send /percadyn/note ON" else "Send Notes OFF")
+                                                            ]
+                                                        ]
+                                                    ]
+                                                    Html.div [
+                                                        prop.className "field-group"
+                                                        prop.children [
+                                                            Html.label [ prop.className "field-label"; prop.text "Broadcast Outbound Clock" ]
+                                                            Html.button [
+                                                                prop.className (if osc.SendClock then "hw-btn sm active-amber" else "hw-btn sm")
+                                                                prop.onClick (fun _ -> dispatch (UpdateOscSettings (fun o -> { o with SendClock = not o.SendClock })))
+                                                                prop.text (if osc.SendClock then "Send /percadyn/step ON" else "Send Clock OFF")
+                                                            ]
+                                                        ]
+                                                    ]
+                                                ]
+                                            ]
+                                            Html.div [
+                                                prop.style [ style.display.flex; style.alignItems.center; style.gap 8 ]
+                                                prop.children [
+                                                    Html.button [ prop.id "btn-apply-osc"; prop.className "hw-btn sm active-sage"; prop.onClick (fun _ -> dispatch ApplyOscConfig); prop.text "Apply OSC Ports to Native Host" ]
+                                                    Html.button [ prop.id "btn-test-osc"; prop.className "hw-btn sm"; prop.onClick (fun _ -> dispatch SendOscTest); prop.text "Send Test Ping (/percadyn/ping)" ]
+                                                    match model.LastOscMessage with
+                                                    | Some last -> Html.span [ prop.style [ style.fontFamily "var(--font-mono)"; style.fontSize 11; style.color "var(--sage)" ]; prop.text ("Last RX: " + last) ]
+                                                    | None -> Html.none
+                                                ]
+                                            ]
+                                            Html.pre [
+                                                prop.className "osc-ref-box"
+                                                prop.text (
+                                                    "INBOUND OSC (TouchOSC / Max / SuperCollider / Pure Data -> UDP :" + string osc.ListenPort + ")\n" +
+                                                    "  /percadyn/bpm <float>            Set project BPM (20..300)\n" +
+                                                    "  /percadyn/play                   Start forward playback\n" +
+                                                    "  /percadyn/reverse                Start reverse-time Margolus playback\n" +
+                                                    "  /percadyn/stop                   Stop transport\n" +
+                                                    "  /percadyn/step <float>           Step +1 (>=0) or -1 (<0) generation\n" +
+                                                    "  /percadyn/track/<idx>/mute       Toggle mute on track index (0-based)\n" +
+                                                    "  /percadyn/track/<idx>/vol <f>    Set track volume (0..1 fader or dB)\n" +
+                                                    "  /percadyn/cell <x> <y> [vel]     Toggle/paint cell on selected PCA track\n\n" +
+                                                    "OUTBOUND OSC (Percadyn -> " + osc.TargetHost + ":" + string osc.TargetPort + ")\n" +
+                                                    "  /percadyn/step <step> <bpm>      Clock step & tempo pulse\n" +
+                                                    "  /percadyn/note <midi> <vel> <t>  Note trigger from PCA lattice"
+                                                )
+                                            ]
                                         ]
                                     ]
                                 | _ ->
