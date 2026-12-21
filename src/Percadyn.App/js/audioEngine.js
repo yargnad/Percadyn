@@ -49,12 +49,85 @@ class PercadynAudioEngine {
     // Metering buffers
     this.meterArray = new Float32Array(256);
     this.scopeArray = new Float32Array(256);
+
+    // iOS/iPadOS Safari audio unlock state
+    this.iosUnlocked = false;
+    this.unlockAudioEl = null;
+    this.installGestureUnlock();
+  }
+
+  installGestureUnlock() {
+    if (typeof window === 'undefined') return;
+    const onGesture = () => {
+      this.unlockIosAudio();
+      if (this.ctx && this.ctx.state !== 'running') {
+        this.ctx.resume().catch(() => {});
+      }
+    };
+    window.addEventListener('touchstart', onGesture, { capture: true, passive: true });
+    window.addEventListener('pointerdown', onGesture, { capture: true, passive: true });
+    window.addEventListener('click', onGesture, { capture: true, passive: true });
+  }
+
+  unlockIosAudio() {
+    // 1. iPadOS / iOS 17+ AudioSession API: route Web Audio to Media Playback so Silent Mode does not mute it
+    try {
+      if (navigator.audioSession && navigator.audioSession.type !== 'playback') {
+        navigator.audioSession.type = 'playback';
+      }
+    } catch {}
+
+    // 2. HTML5 <audio> tiny silent WAV nudge (switches Safari AVAudioSession to Playback even when Silent Mode is on)
+    if (!this.iosUnlocked && typeof Audio !== 'undefined') {
+      try {
+        if (!this.unlockAudioEl) {
+          // 1-sample silent PCM WAV data URI
+          const silentWav =
+            'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+          this.unlockAudioEl = new Audio(silentWav);
+          this.unlockAudioEl.setAttribute('playsinline', 'true');
+          this.unlockAudioEl.preload = 'auto';
+        }
+        const p = this.unlockAudioEl.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => { this.iosUnlocked = true; }).catch(() => {});
+        } else {
+          this.iosUnlocked = true;
+        }
+      } catch {}
+    }
+
+    // 3. Synchronously play a 1-sample silent Web Audio buffer if context already exists
+    if (this.ctx) {
+      try {
+        if (this.ctx.state !== 'running') {
+          this.ctx.resume().catch(() => {});
+        }
+        const buf = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(this.ctx.destination);
+        src.start(0);
+      } catch {}
+    }
   }
 
   ensureContext(sampleRate = 48000) {
+    this.unlockIosAudio();
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      this.ctx = new AudioCtx({ sampleRate, latencyHint: 'interactive' });
+      const isAppleTouch =
+        typeof navigator !== 'undefined' &&
+        (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+      try {
+        // On iPadOS/iOS Safari, let CoreAudio pick its native hardware sample rate to avoid suspended/silent contexts
+        this.ctx = isAppleTouch
+          ? new AudioCtx()
+          : new AudioCtx({ sampleRate, latencyHint: 'interactive' });
+      } catch {
+        this.ctx = new AudioCtx();
+      }
 
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = 0.9;
@@ -100,9 +173,18 @@ class PercadynAudioEngine {
       delayFilter.connect(this.auxDelayGain);
       this.auxDelayGain.connect(this.masterGain);
 
+      // Play a 1-sample silent buffer immediately on creation to unlock iOS/iPadOS audio graph
+      try {
+        const b = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
+        const s = this.ctx.createBufferSource();
+        s.buffer = b;
+        s.connect(this.ctx.destination);
+        s.start(0);
+      } catch {}
+
       this.initMidi();
     }
-    if (this.ctx.state === 'suspended') {
+    if (this.ctx.state !== 'running') {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
@@ -656,6 +738,16 @@ class PercadynAudioEngine {
 
     const tick = () => {
       if (!this.isPlaying) return;
+      if (this.ctx.state !== 'running') {
+        this.ctx.resume().catch(() => {});
+        this.nextStepTime = this.ctx.currentTime + 0.03;
+        this.schedulerTimer = window.setTimeout(tick, 25);
+        return;
+      }
+      // If Safari lagged or resumed after a pause, re-anchor instead of bursting stale steps
+      if (this.nextStepTime < this.ctx.currentTime - 0.25) {
+        this.nextStepTime = this.ctx.currentTime + 0.03;
+      }
       const horizon = this.ctx.currentTime + this.lookaheadMs / 1000;
       while (this.nextStepTime < horizon) {
         const sixteenthDur = 60.0 / Math.max(20, this.bpm) / 4.0;
