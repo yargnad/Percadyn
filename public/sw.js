@@ -1,5 +1,5 @@
-// Percadyn Studio Offline Service Worker (v1.2.2)
-const CACHE_NAME = 'percadyn-studio-v1.2.2';
+// Percadyn Studio Offline Service Worker (v1.3.0)
+const CACHE_NAME = 'percadyn-studio-v1.3.0';
 const CORE_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {

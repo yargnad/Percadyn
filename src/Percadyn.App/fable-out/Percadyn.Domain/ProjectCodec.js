@@ -4,12 +4,12 @@ import { StringBuilder_$ctor, StringBuilder__Append_Z721C83C5, StringBuilder__Ap
 import { comparePrimitives, round, disposeSafe, getEnumerator } from "../fable_modules/fable-library-js.4.24.0/Util.js";
 import { isNullOrWhiteSpace, substring, join, replicate, trimEnd, printf, toText } from "../fable_modules/fable-library-js.4.24.0/String.js";
 import { min, max, tryParse as tryParse_1, isInfinity } from "../fable_modules/fable-library-js.4.24.0/Double.js";
-import { choose, tryFind, singleton as singleton_1, ofArray, append as append_1, empty, map, sumBy, length, forAll, isEmpty } from "../fable_modules/fable-library-js.4.24.0/List.js";
+import { choose, tryFind, singleton as singleton_1, append as append_1, ofArray, empty, map, sumBy, length, forAll, isEmpty } from "../fable_modules/fable-library-js.4.24.0/List.js";
 import { Result_Map, FSharpResult$2 } from "../fable_modules/fable-library-js.4.24.0/Result.js";
 import { tryParse } from "../fable_modules/fable-library-js.4.24.0/Int32.js";
 import { isDigit } from "../fable_modules/fable-library-js.4.24.0/Char.js";
 import { empty as empty_1, singleton, append, delay, toList } from "../fable_modules/fable-library-js.4.24.0/Seq.js";
-import { ProjectDocument, MasterBus, TransportSettings, ScaleKind, PitchClass, TimeSignature, AudioSettings, OscSettings, PluginPaths, ProjectMeta, Track, InstrumentConfig, PcaTrackConfig, RuleKind, VideoTrackConfig, TrackKind, AudioClip, TrackMixer, PluginSlot, VideoSynthEngine, TriggerMode, AudioBackendMode, PluginFormat } from "./Types.js";
+import { ProjectDocument, VideoMasterConfig, MasterBus, TransportSettings, ScaleKind, PitchClass, TimeSignature, AudioSettings, OscSettings, PluginPaths, ProjectMeta, Track, InstrumentConfig, PcaTrackConfig, RuleKind, VideoTrackConfig, TrackKind, AudioClip, TrackMixer, TrackGroup, PluginSlot, VideoBus, VideoBlendMode, VideoSynthEngine, TriggerMode, AudioBackendMode, PluginFormat } from "./Types.js";
 import { empty as empty_2, ofList, toList as toList_1 } from "../fable_modules/fable-library-js.4.24.0/Map.js";
 import { ruleFromString, fromAsciiRows, toAsciiRows, ruleToString } from "./Margolus.js";
 import { scaleFromString, pitchClassFromString, scaleToString, pitchClassToString } from "./Theory.js";
@@ -686,6 +686,10 @@ export function videoEngineToString(_arg) {
             return "SpectralTerrain";
         case 4:
             return "CyberFeedback";
+        case 5:
+            return "RaymarchOrb";
+        case 6:
+            return "PlasmaFluid";
         default:
             return "ReactionLattice";
     }
@@ -701,8 +705,68 @@ export function videoEngineFromString(_arg) {
             return new VideoSynthEngine(3, []);
         case "CyberFeedback":
             return new VideoSynthEngine(4, []);
+        case "RaymarchOrb":
+            return new VideoSynthEngine(5, []);
+        case "PlasmaFluid":
+            return new VideoSynthEngine(6, []);
         default:
             return new VideoSynthEngine(0, []);
+    }
+}
+
+export function blendModeToString(_arg) {
+    switch (_arg.tag) {
+        case 1:
+            return "Screen";
+        case 2:
+            return "Add";
+        case 3:
+            return "Multiply";
+        case 4:
+            return "Difference";
+        case 5:
+            return "Overlay";
+        default:
+            return "Normal";
+    }
+}
+
+export function blendModeFromString(_arg) {
+    switch (_arg) {
+        case "Screen":
+            return new VideoBlendMode(1, []);
+        case "Add":
+            return new VideoBlendMode(2, []);
+        case "Multiply":
+            return new VideoBlendMode(3, []);
+        case "Difference":
+            return new VideoBlendMode(4, []);
+        case "Overlay":
+            return new VideoBlendMode(5, []);
+        default:
+            return new VideoBlendMode(0, []);
+    }
+}
+
+export function videoBusToString(_arg) {
+    switch (_arg.tag) {
+        case 1:
+            return "B";
+        case 2:
+            return "Overlay";
+        default:
+            return "A";
+    }
+}
+
+export function videoBusFromString(_arg) {
+    switch (_arg) {
+        case "B":
+            return new VideoBus(1, []);
+        case "Overlay":
+            return new VideoBus(2, []);
+        default:
+            return new VideoBus(0, []);
     }
 }
 
@@ -717,25 +781,52 @@ function encodePluginSlot(slot) {
     }))))))))))))]);
 }
 
+function encodeGroup(g) {
+    return new JsonValue(5, [ofArray([["id", new JsonValue(3, [g.Id])], ["name", new JsonValue(3, [g.Name])], ["color", new JsonValue(3, [g.Color])], ["collapsed", new JsonValue(1, [g.Collapsed])], ["volumeDb", new JsonValue(2, [g.VolumeDb])], ["mute", new JsonValue(1, [g.Mute])], ["solo", new JsonValue(1, [g.Solo])], ["autoCrossfadeVideo", new JsonValue(1, [g.AutoCrossfadeVideo])], ["crossfadeBars", new JsonValue(2, [g.CrossfadeBars])], ["crossfadeDurationSec", new JsonValue(2, [g.CrossfadeDurationSec])], ["fxChain", new JsonValue(4, [map(encodePluginSlot, g.FxChain)])]])]);
+}
+
 function encodeTrack(t) {
-    let matchValue, v, pca, inst;
-    return new JsonValue(5, [append_1(ofArray([["id", new JsonValue(3, [t.Id])], ["name", new JsonValue(3, [t.Name])], ["color", new JsonValue(3, [t.Color])], ["mixer", new JsonValue(5, [ofArray([["volumeDb", new JsonValue(2, [t.Mixer.VolumeDb])], ["pan", new JsonValue(2, [t.Mixer.Pan])], ["mute", new JsonValue(1, [t.Mixer.Mute])], ["solo", new JsonValue(1, [t.Mixer.Solo])], ["recordArm", new JsonValue(1, [t.Mixer.RecordArm])], ["monitorInput", new JsonValue(1, [t.Mixer.MonitorInput])], ["sendReverb", new JsonValue(2, [t.Mixer.SendReverb])], ["sendDelay", new JsonValue(2, [t.Mixer.SendDelay])]])])]]), append_1((matchValue = t.Kind, (matchValue.tag === 1) ? ofArray([["kind", new JsonValue(3, ["audio"])], ["audioClips", new JsonValue(4, [map((c) => (new JsonValue(5, [toList(delay(() => append(singleton(["id", new JsonValue(3, [c.Id])]), delay(() => append(singleton(["name", new JsonValue(3, [c.Name])]), delay(() => {
-        let matchValue_2;
-        return append((matchValue_2 = c.FilePath, (matchValue_2 == null) ? (empty_1()) : singleton(["filePath", new JsonValue(3, [matchValue_2])])), delay(() => append(singleton(["startStep", new JsonValue(2, [c.StartStep])]), delay(() => append(singleton(["durationSec", new JsonValue(2, [c.DurationSec])]), delay(() => append(singleton(["sampleRate", new JsonValue(2, [c.SampleRate])]), delay(() => append(singleton(["gainDb", new JsonValue(2, [c.GainDb])]), delay(() => singleton(["loop", new JsonValue(1, [c.Loop])])))))))))));
-    }))))))])), matchValue.fields[0])])]]) : ((matchValue.tag === 2) ? ((v = matchValue.fields[0], ofArray([["kind", new JsonValue(3, ["video"])], ["video", new JsonValue(5, [toList(delay(() => append(singleton(["engine", new JsonValue(3, [videoEngineToString(v.Engine)])]), delay(() => {
-        let matchValue_3;
-        return append((matchValue_3 = v.SourceTrackId, (matchValue_3 == null) ? (empty_1()) : singleton(["sourceTrackId", new JsonValue(3, [matchValue_3])])), delay(() => append(singleton(["audioReactivity", new JsonValue(2, [v.AudioReactivity])]), delay(() => append(singleton(["pcaCoupling", new JsonValue(2, [v.PcaCoupling])]), delay(() => append(singleton(["feedback", new JsonValue(2, [v.Feedback])]), delay(() => append(singleton(["symmetry", new JsonValue(2, [v.Symmetry])]), delay(() => append(singleton(["speed", new JsonValue(2, [v.Speed])]), delay(() => append(singleton(["hueShift", new JsonValue(2, [v.HueShift])]), delay(() => append(singleton(["scanlines", new JsonValue(2, [v.Scanlines])]), delay(() => singleton(["bloom", new JsonValue(2, [v.Bloom])])))))))))))))))));
-    }))))])]]))) : ((pca = matchValue.fields[0], (inst = matchValue.fields[1], ofArray([["kind", new JsonValue(3, ["pca"])], ["pca", new JsonValue(5, [ofArray([["width", new JsonValue(2, [pca.Grid.Width])], ["height", new JsonValue(2, [pca.Grid.Height])], ["rule", new JsonValue(3, [ruleToString(pca.Rule)])], ["triggerMode", new JsonValue(3, [triggerToString(pca.TriggerMode)])], ["baseOctave", new JsonValue(2, [pca.BaseOctave])], ["stepDivision", new JsonValue(2, [pca.StepDivision])], ["evolveEvery", new JsonValue(2, [pca.EvolveEvery])], ["grid", new JsonValue(4, [map((Item) => (new JsonValue(3, [Item])), toAsciiRows(pca.Grid))])]])])], ["instrument", new JsonValue(5, [toList(delay(() => append(singleton(["format", new JsonValue(3, [formatToString(inst.Format)])]), delay(() => append(singleton(["pluginId", new JsonValue(3, [inst.PluginId])]), delay(() => append(singleton(["name", new JsonValue(3, [inst.Name])]), delay(() => append(singleton(["midiChannel", new JsonValue(2, [inst.MidiChannel])]), delay(() => {
-        let matchValue_1;
-        return append((matchValue_1 = inst.MidiOutputId, (matchValue_1 == null) ? (empty_1()) : singleton(["midiOutputId", new JsonValue(3, [matchValue_1])])), delay(() => singleton(["params", encodeParams(inst.Params)])));
-    }))))))))))])]])))))), singleton_1(["fxChain", new JsonValue(4, [map(encodePluginSlot, t.FxChain)])])))]);
+    let kindFields;
+    const matchValue = t.Kind;
+    switch (matchValue.tag) {
+        case 1: {
+            kindFields = ofArray([["kind", new JsonValue(3, ["audio"])], ["audioClips", new JsonValue(4, [map((c) => (new JsonValue(5, [toList(delay(() => append(singleton(["id", new JsonValue(3, [c.Id])]), delay(() => append(singleton(["name", new JsonValue(3, [c.Name])]), delay(() => {
+                let matchValue_2;
+                return append((matchValue_2 = c.FilePath, (matchValue_2 == null) ? (empty_1()) : singleton(["filePath", new JsonValue(3, [matchValue_2])])), delay(() => append(singleton(["startStep", new JsonValue(2, [c.StartStep])]), delay(() => append(singleton(["durationSec", new JsonValue(2, [c.DurationSec])]), delay(() => append(singleton(["sampleRate", new JsonValue(2, [c.SampleRate])]), delay(() => append(singleton(["gainDb", new JsonValue(2, [c.GainDb])]), delay(() => singleton(["loop", new JsonValue(1, [c.Loop])])))))))))));
+            }))))))])), matchValue.fields[0])])]]);
+            break;
+        }
+        case 2: {
+            const v = matchValue.fields[0];
+            kindFields = ofArray([["kind", new JsonValue(3, ["video"])], ["video", new JsonValue(5, [toList(delay(() => append(singleton(["engine", new JsonValue(3, [videoEngineToString(v.Engine)])]), delay(() => {
+                let matchValue_3;
+                return append((matchValue_3 = v.SourceTrackId, (matchValue_3 == null) ? (empty_1()) : singleton(["sourceTrackId", new JsonValue(3, [matchValue_3])])), delay(() => append(singleton(["audioReactivity", new JsonValue(2, [v.AudioReactivity])]), delay(() => append(singleton(["pcaCoupling", new JsonValue(2, [v.PcaCoupling])]), delay(() => append(singleton(["feedback", new JsonValue(2, [v.Feedback])]), delay(() => append(singleton(["symmetry", new JsonValue(2, [v.Symmetry])]), delay(() => append(singleton(["speed", new JsonValue(2, [v.Speed])]), delay(() => append(singleton(["hueShift", new JsonValue(2, [v.HueShift])]), delay(() => append(singleton(["scanlines", new JsonValue(2, [v.Scanlines])]), delay(() => append(singleton(["bloom", new JsonValue(2, [v.Bloom])]), delay(() => append(singleton(["opacity", new JsonValue(2, [v.Opacity])]), delay(() => append(singleton(["blendMode", new JsonValue(3, [blendModeToString(v.BlendMode)])]), delay(() => append(singleton(["bus", new JsonValue(3, [videoBusToString(v.Bus)])]), delay(() => append(singleton(["chromaSplit", new JsonValue(2, [v.ChromaSplit])]), delay(() => singleton(["glitch", new JsonValue(2, [v.Glitch])])))))))))))))))))))))))))));
+            }))))])]]);
+            break;
+        }
+        default: {
+            const pca = matchValue.fields[0];
+            const inst = matchValue.fields[1];
+            kindFields = ofArray([["kind", new JsonValue(3, ["pca"])], ["pca", new JsonValue(5, [ofArray([["width", new JsonValue(2, [pca.Grid.Width])], ["height", new JsonValue(2, [pca.Grid.Height])], ["rule", new JsonValue(3, [ruleToString(pca.Rule)])], ["triggerMode", new JsonValue(3, [triggerToString(pca.TriggerMode)])], ["baseOctave", new JsonValue(2, [pca.BaseOctave])], ["stepDivision", new JsonValue(2, [pca.StepDivision])], ["evolveEvery", new JsonValue(2, [pca.EvolveEvery])], ["grid", new JsonValue(4, [map((Item) => (new JsonValue(3, [Item])), toAsciiRows(pca.Grid))])]])])], ["instrument", new JsonValue(5, [toList(delay(() => append(singleton(["format", new JsonValue(3, [formatToString(inst.Format)])]), delay(() => append(singleton(["pluginId", new JsonValue(3, [inst.PluginId])]), delay(() => append(singleton(["name", new JsonValue(3, [inst.Name])]), delay(() => append(singleton(["midiChannel", new JsonValue(2, [inst.MidiChannel])]), delay(() => {
+                let matchValue_1;
+                return append((matchValue_1 = inst.MidiOutputId, (matchValue_1 == null) ? (empty_1()) : singleton(["midiOutputId", new JsonValue(3, [matchValue_1])])), delay(() => singleton(["params", encodeParams(inst.Params)])));
+            }))))))))))])]]);
+        }
+    }
+    return new JsonValue(5, [append_1(toList(delay(() => append(singleton(["id", new JsonValue(3, [t.Id])]), delay(() => append(singleton(["name", new JsonValue(3, [t.Name])]), delay(() => append(singleton(["color", new JsonValue(3, [t.Color])]), delay(() => {
+        let matchValue_4;
+        return append((matchValue_4 = t.GroupId, (matchValue_4 == null) ? (empty_1()) : singleton(["groupId", new JsonValue(3, [matchValue_4])])), delay(() => singleton(["mixer", new JsonValue(5, [ofArray([["volumeDb", new JsonValue(2, [t.Mixer.VolumeDb])], ["pan", new JsonValue(2, [t.Mixer.Pan])], ["mute", new JsonValue(1, [t.Mixer.Mute])], ["solo", new JsonValue(1, [t.Mixer.Solo])], ["recordArm", new JsonValue(1, [t.Mixer.RecordArm])], ["monitorInput", new JsonValue(1, [t.Mixer.MonitorInput])], ["sendReverb", new JsonValue(2, [t.Mixer.SendReverb])], ["sendDelay", new JsonValue(2, [t.Mixer.SendDelay])]])])])));
+    })))))))), append_1(kindFields, singleton_1(["fxChain", new JsonValue(4, [map(encodePluginSlot, t.FxChain)])])))]);
 }
 
 /**
  * Serializes a ProjectDocument to a formatted, VS Code-lintable .percadyn.json string.
  */
 export function encode(doc) {
-    return render(0, new JsonValue(5, [ofArray([["$schema", new JsonValue(3, ["./schemas/percadyn.project.schema.json"])], ["schemaVersion", new JsonValue(3, [doc.SchemaVersion])], ["meta", new JsonValue(5, [ofArray([["title", new JsonValue(3, [doc.Meta.Title])], ["author", new JsonValue(3, [doc.Meta.Author])], ["description", new JsonValue(3, [doc.Meta.Description])], ["tags", new JsonValue(4, [map((Item) => (new JsonValue(3, [Item])), doc.Meta.Tags)])], ["createdAt", new JsonValue(3, [doc.Meta.CreatedAt])], ["updatedAt", new JsonValue(3, [doc.Meta.UpdatedAt])]])])], ["audio", new JsonValue(5, [ofArray([["backend", new JsonValue(3, [backendToString(doc.Audio.Backend)])], ["nativeHostUrl", new JsonValue(3, [doc.Audio.NativeHostUrl])], ["sampleRate", new JsonValue(2, [doc.Audio.SampleRate])], ["bufferSize", new JsonValue(2, [doc.Audio.BufferSize])], ["bitDepth", new JsonValue(2, [doc.Audio.BitDepth])], ["lookaheadMs", new JsonValue(2, [doc.Audio.LookaheadMs])], ["inputDeviceId", new JsonValue(3, [doc.Audio.InputDeviceId])], ["outputDeviceId", new JsonValue(3, [doc.Audio.OutputDeviceId])], ["tuningHz", new JsonValue(2, [doc.Audio.TuningHz])], ["safePluginScan", new JsonValue(1, [doc.Audio.SafePluginScan])], ["ignoredPlugins", new JsonValue(4, [map((Item_1) => (new JsonValue(3, [Item_1])), doc.Audio.IgnoredPlugins)])], ["pluginPaths", new JsonValue(5, [ofArray([["vst3", new JsonValue(4, [map((Item_2) => (new JsonValue(3, [Item_2])), doc.Audio.PluginPaths.Vst3)])], ["au", new JsonValue(4, [map((Item_3) => (new JsonValue(3, [Item_3])), doc.Audio.PluginPaths.Au)])], ["clap", new JsonValue(4, [map((Item_4) => (new JsonValue(3, [Item_4])), doc.Audio.PluginPaths.Clap)])], ["lv2", new JsonValue(4, [map((Item_5) => (new JsonValue(3, [Item_5])), doc.Audio.PluginPaths.Lv2)])], ["ladspa", new JsonValue(4, [map((Item_6) => (new JsonValue(3, [Item_6])), doc.Audio.PluginPaths.Ladspa)])], ["wam2", new JsonValue(4, [map((Item_7) => (new JsonValue(3, [Item_7])), doc.Audio.PluginPaths.Wam2)])]])])], ["osc", new JsonValue(5, [ofArray([["enabled", new JsonValue(1, [doc.Audio.Osc.Enabled])], ["listenPort", new JsonValue(2, [doc.Audio.Osc.ListenPort])], ["targetHost", new JsonValue(3, [doc.Audio.Osc.TargetHost])], ["targetPort", new JsonValue(2, [doc.Audio.Osc.TargetPort])], ["sendNotes", new JsonValue(1, [doc.Audio.Osc.SendNotes])], ["sendClock", new JsonValue(1, [doc.Audio.Osc.SendClock])]])])]])])], ["transport", new JsonValue(5, [ofArray([["bpm", new JsonValue(2, [doc.Transport.Bpm])], ["timeSignature", new JsonValue(5, [ofArray([["numerator", new JsonValue(2, [doc.Transport.TimeSignature.Numerator])], ["denominator", new JsonValue(2, [doc.Transport.TimeSignature.Denominator])]])])], ["swing", new JsonValue(2, [doc.Transport.Swing])], ["rootNote", new JsonValue(3, [pitchClassToString(doc.Transport.RootNote)])], ["scale", new JsonValue(3, [scaleToString(doc.Transport.Scale)])], ["metronomeEnabled", new JsonValue(1, [doc.Transport.MetronomeEnabled])], ["countInBars", new JsonValue(2, [doc.Transport.CountInBars])]])])], ["tracks", new JsonValue(4, [map(encodeTrack, doc.Tracks)])], ["master", new JsonValue(5, [ofArray([["volumeDb", new JsonValue(2, [doc.Master.VolumeDb])], ["limiterEnabled", new JsonValue(1, [doc.Master.LimiterEnabled])], ["limiterCeilingDb", new JsonValue(2, [doc.Master.LimiterCeilingDb])], ["auxReverbDecay", new JsonValue(2, [doc.Master.AuxReverbDecay])], ["auxDelayDivision", new JsonValue(3, [doc.Master.AuxDelayDivision])], ["fxChain", new JsonValue(4, [map(encodePluginSlot, doc.Master.FxChain)])]])])]])])) + "\n";
+    return render(0, new JsonValue(5, [ofArray([["$schema", new JsonValue(3, ["./schemas/percadyn.project.schema.json"])], ["schemaVersion", new JsonValue(3, [doc.SchemaVersion])], ["meta", new JsonValue(5, [ofArray([["title", new JsonValue(3, [doc.Meta.Title])], ["author", new JsonValue(3, [doc.Meta.Author])], ["description", new JsonValue(3, [doc.Meta.Description])], ["tags", new JsonValue(4, [map((Item) => (new JsonValue(3, [Item])), doc.Meta.Tags)])], ["createdAt", new JsonValue(3, [doc.Meta.CreatedAt])], ["updatedAt", new JsonValue(3, [doc.Meta.UpdatedAt])]])])], ["audio", new JsonValue(5, [ofArray([["backend", new JsonValue(3, [backendToString(doc.Audio.Backend)])], ["nativeHostUrl", new JsonValue(3, [doc.Audio.NativeHostUrl])], ["sampleRate", new JsonValue(2, [doc.Audio.SampleRate])], ["bufferSize", new JsonValue(2, [doc.Audio.BufferSize])], ["bitDepth", new JsonValue(2, [doc.Audio.BitDepth])], ["lookaheadMs", new JsonValue(2, [doc.Audio.LookaheadMs])], ["inputDeviceId", new JsonValue(3, [doc.Audio.InputDeviceId])], ["outputDeviceId", new JsonValue(3, [doc.Audio.OutputDeviceId])], ["tuningHz", new JsonValue(2, [doc.Audio.TuningHz])], ["safePluginScan", new JsonValue(1, [doc.Audio.SafePluginScan])], ["ignoredPlugins", new JsonValue(4, [map((Item_1) => (new JsonValue(3, [Item_1])), doc.Audio.IgnoredPlugins)])], ["pluginPaths", new JsonValue(5, [ofArray([["vst3", new JsonValue(4, [map((Item_2) => (new JsonValue(3, [Item_2])), doc.Audio.PluginPaths.Vst3)])], ["au", new JsonValue(4, [map((Item_3) => (new JsonValue(3, [Item_3])), doc.Audio.PluginPaths.Au)])], ["clap", new JsonValue(4, [map((Item_4) => (new JsonValue(3, [Item_4])), doc.Audio.PluginPaths.Clap)])], ["lv2", new JsonValue(4, [map((Item_5) => (new JsonValue(3, [Item_5])), doc.Audio.PluginPaths.Lv2)])], ["ladspa", new JsonValue(4, [map((Item_6) => (new JsonValue(3, [Item_6])), doc.Audio.PluginPaths.Ladspa)])], ["wam2", new JsonValue(4, [map((Item_7) => (new JsonValue(3, [Item_7])), doc.Audio.PluginPaths.Wam2)])]])])], ["osc", new JsonValue(5, [ofArray([["enabled", new JsonValue(1, [doc.Audio.Osc.Enabled])], ["listenPort", new JsonValue(2, [doc.Audio.Osc.ListenPort])], ["targetHost", new JsonValue(3, [doc.Audio.Osc.TargetHost])], ["targetPort", new JsonValue(2, [doc.Audio.Osc.TargetPort])], ["sendNotes", new JsonValue(1, [doc.Audio.Osc.SendNotes])], ["sendClock", new JsonValue(1, [doc.Audio.Osc.SendClock])]])])]])])], ["transport", new JsonValue(5, [ofArray([["bpm", new JsonValue(2, [doc.Transport.Bpm])], ["timeSignature", new JsonValue(5, [ofArray([["numerator", new JsonValue(2, [doc.Transport.TimeSignature.Numerator])], ["denominator", new JsonValue(2, [doc.Transport.TimeSignature.Denominator])]])])], ["swing", new JsonValue(2, [doc.Transport.Swing])], ["rootNote", new JsonValue(3, [pitchClassToString(doc.Transport.RootNote)])], ["scale", new JsonValue(3, [scaleToString(doc.Transport.Scale)])], ["metronomeEnabled", new JsonValue(1, [doc.Transport.MetronomeEnabled])], ["countInBars", new JsonValue(2, [doc.Transport.CountInBars])]])])], ["groups", new JsonValue(4, [map(encodeGroup, doc.Groups)])], ["tracks", new JsonValue(4, [map(encodeTrack, doc.Tracks)])], ["master", new JsonValue(5, [ofArray([["volumeDb", new JsonValue(2, [doc.Master.VolumeDb])], ["limiterEnabled", new JsonValue(1, [doc.Master.LimiterEnabled])], ["limiterCeilingDb", new JsonValue(2, [doc.Master.LimiterCeilingDb])], ["auxReverbDecay", new JsonValue(2, [doc.Master.AuxReverbDecay])], ["auxDelayDivision", new JsonValue(3, [doc.Master.AuxDelayDivision])], ["fxChain", new JsonValue(4, [map(encodePluginSlot, doc.Master.FxChain)])]])])], ["videoMaster", new JsonValue(5, [toList(delay(() => append(singleton(["compositeAll", new JsonValue(1, [doc.VideoMaster.CompositeAll])]), delay(() => append(singleton(["crossfader", new JsonValue(2, [doc.VideoMaster.Crossfader])]), delay(() => {
+        let matchValue;
+        return append((matchValue = doc.VideoMaster.ActiveSceneTrackId, (matchValue == null) ? (empty_1()) : singleton(["activeSceneTrackId", new JsonValue(3, [matchValue])])), delay(() => append(singleton(["autoCycleEnabled", new JsonValue(1, [doc.VideoMaster.AutoCycleEnabled])]), delay(() => append(singleton(["autoCycleBars", new JsonValue(2, [doc.VideoMaster.AutoCycleBars])]), delay(() => append(singleton(["transitionSec", new JsonValue(2, [doc.VideoMaster.TransitionSec])]), delay(() => append(singleton(["masterBloom", new JsonValue(2, [doc.VideoMaster.MasterBloom])]), delay(() => singleton(["masterScanlines", new JsonValue(2, [doc.VideoMaster.MasterScanlines])])))))))))));
+    }))))))])]])])) + "\n";
 }
 
 function tryField(key, v) {
@@ -954,6 +1045,10 @@ function decodeFxChain(key, obj) {
     }
 }
 
+function decodeGroup(v) {
+    return new TrackGroup(getString("id", "group-1", v), getString("name", "Group Bus", v), getString("color", "#C8A86B", v), getBool("collapsed", false, v), max(-60, min(12, getFloat("volumeDb", 0, v))), getBool("mute", false, v), getBool("solo", false, v), decodeFxChain("fxChain", v), getBool("autoCrossfadeVideo", false, v), max(1, min(32, getInt("crossfadeBars", 4, v))), max(0.1, min(8, getFloat("crossfadeDurationSec", 1.6, v))));
+}
+
 function decodeTrack(v) {
     let matchValue_1, xs;
     const mixerObj = defaultArg(tryField("mixer", v), new JsonValue(5, [empty()]));
@@ -967,7 +1062,7 @@ function decodeTrack(v) {
         }
         case "video": {
             const vidObj = defaultArg(tryField("video", v), new JsonValue(5, [empty()]));
-            kind = (new TrackKind(2, [new VideoTrackConfig(videoEngineFromString(getString("engine", "ReactionLattice", vidObj)), getStringOpt("sourceTrackId", vidObj), max(0, min(2, getFloat("audioReactivity", 0.85, vidObj))), max(0, min(2, getFloat("pcaCoupling", 0.9, vidObj))), max(0, min(0.98, getFloat("feedback", 0.72, vidObj))), max(1, min(16, getInt("symmetry", 6, vidObj))), max(0.05, min(4, getFloat("speed", 1, vidObj))), max(0, min(360, getFloat("hueShift", 28, vidObj))), max(0, min(1, getFloat("scanlines", 0.25, vidObj))), max(0, min(1, getFloat("bloom", 0.55, vidObj))))]));
+            kind = (new TrackKind(2, [new VideoTrackConfig(videoEngineFromString(getString("engine", "ReactionLattice", vidObj)), getStringOpt("sourceTrackId", vidObj), max(0, min(2, getFloat("audioReactivity", 0.85, vidObj))), max(0, min(2, getFloat("pcaCoupling", 0.9, vidObj))), max(0, min(0.98, getFloat("feedback", 0.72, vidObj))), max(1, min(16, getInt("symmetry", 6, vidObj))), max(0.05, min(4, getFloat("speed", 1, vidObj))), max(0, min(360, getFloat("hueShift", 28, vidObj))), max(0, min(1, getFloat("scanlines", 0.25, vidObj))), max(0, min(1, getFloat("bloom", 0.55, vidObj))), max(0, min(1, getFloat("opacity", 1, vidObj))), blendModeFromString(getString("blendMode", "Normal", vidObj)), videoBusFromString(getString("bus", "A", vidObj)), max(0, min(1, getFloat("chromaSplit", 0.15, vidObj))), max(0, min(1, getFloat("glitch", 0, vidObj))))]));
             break;
         }
         default: {
@@ -978,7 +1073,7 @@ function decodeTrack(v) {
             kind = (new TrackKind(0, [pca, new InstrumentConfig(formatFromString(getString("format", "BuiltIn", instObj)), getString("pluginId", "percadyn.synth.fm-bell", instObj), getString("name", "FM Glass Pluck", instObj), getInt("midiChannel", 1, instObj), getStringOpt("midiOutputId", instObj), getParams("params", instObj))]));
         }
     }
-    return new Track(getString("id", "track-1", v), getString("name", "Track", v), getString("color", "#E89B3C", v), mixer, kind, decodeFxChain("fxChain", v));
+    return new Track(getString("id", "track-1", v), getString("name", "Track", v), getString("color", "#E89B3C", v), getStringOpt("groupId", v), mixer, kind, decodeFxChain("fxChain", v));
 }
 
 /**
@@ -1021,12 +1116,36 @@ export function decode(jsonText) {
                     const trObj = defaultArg(tryField("transport", root), new JsonValue(5, [empty()]));
                     const tsObj = defaultArg(tryField("timeSignature", trObj), new JsonValue(5, [empty()]));
                     const masterObj = defaultArg(tryField("master", root), new JsonValue(5, [empty()]));
+                    const vmObj = defaultArg(tryField("videoMaster", root), new JsonValue(5, [empty()]));
+                    let groups;
+                    const matchValue_2 = tryField("groups", root);
+                    let matchResult_1, gs;
+                    if (matchValue_2 != null) {
+                        if (matchValue_2.tag === 4) {
+                            matchResult_1 = 0;
+                            gs = matchValue_2.fields[0];
+                        }
+                        else {
+                            matchResult_1 = 1;
+                        }
+                    }
+                    else {
+                        matchResult_1 = 1;
+                    }
+                    switch (matchResult_1) {
+                        case 0: {
+                            groups = map(decodeGroup, gs);
+                            break;
+                        }
+                        default:
+                            groups = empty();
+                    }
                     const bpm = getFloat("bpm", 118, trObj);
                     if ((bpm < 20) ? true : (bpm > 300)) {
                         return new FSharpResult$2(1, [toText(printf("Transport BPM %.1f out of valid range [20..300]."))(bpm)]);
                     }
                     else {
-                        return new FSharpResult$2(0, [new ProjectDocument(schemaVersion, new ProjectMeta(getString("title", "Untitled Percadyn Project", metaObj), getString("author", "Percadyn Studio", metaObj), getString("description", "", metaObj), getStringList("tags", metaObj), getString("createdAt", "2026-12-21T16:00:00Z", metaObj), getString("updatedAt", "2026-12-21T16:00:00Z", metaObj)), new AudioSettings(backendFromString(getString("backend", "hybrid", audioObj)), getString("nativeHostUrl", "http://127.0.0.1:47820", audioObj), getInt("sampleRate", 48000, audioObj), getInt("bufferSize", 256, audioObj), getInt("bitDepth", 24, audioObj), getFloat("lookaheadMs", 100, audioObj), getString("inputDeviceId", "default", audioObj), getString("outputDeviceId", "default", audioObj), getFloat("tuningHz", 440, audioObj), getBool("safePluginScan", true, audioObj), getStringList("ignoredPlugins", audioObj), new PluginPaths(getStringList("vst3", pathsObj), getStringList("au", pathsObj), getStringList("clap", pathsObj), getStringList("lv2", pathsObj), getStringList("ladspa", pathsObj), getStringList("wam2", pathsObj)), new OscSettings(getBool("enabled", false, oscObj), max(1024, min(65535, getInt("listenPort", 8000, oscObj))), getString("targetHost", "127.0.0.1", oscObj), max(1024, min(65535, getInt("targetPort", 9000, oscObj))), getBool("sendNotes", true, oscObj), getBool("sendClock", true, oscObj))), new TransportSettings(bpm, new TimeSignature(max(1, min(32, getInt("numerator", 4, tsObj))), getInt("denominator", 4, tsObj)), max(0, min(0.75, getFloat("swing", 0, trObj))), defaultArg(pitchClassFromString(getString("rootNote", "D", trObj)), new PitchClass(2, [])), defaultArg(scaleFromString(getString("scale", "Dorian", trObj)), new ScaleKind(5, [])), getBool("metronomeEnabled", false, trObj), getInt("countInBars", 1, trObj)), map(decodeTrack, trackObjs_1), new MasterBus(getFloat("volumeDb", -0.5, masterObj), getBool("limiterEnabled", true, masterObj), getFloat("limiterCeilingDb", -0.3, masterObj), getFloat("auxReverbDecay", 2.6, masterObj), getString("auxDelayDivision", "1/8D", masterObj), decodeFxChain("fxChain", masterObj)))]);
+                        return new FSharpResult$2(0, [new ProjectDocument(schemaVersion, new ProjectMeta(getString("title", "Untitled Percadyn Project", metaObj), getString("author", "Percadyn Studio", metaObj), getString("description", "", metaObj), getStringList("tags", metaObj), getString("createdAt", "2026-12-21T16:00:00Z", metaObj), getString("updatedAt", "2026-12-21T16:00:00Z", metaObj)), new AudioSettings(backendFromString(getString("backend", "hybrid", audioObj)), getString("nativeHostUrl", "http://127.0.0.1:47820", audioObj), getInt("sampleRate", 48000, audioObj), getInt("bufferSize", 256, audioObj), getInt("bitDepth", 24, audioObj), getFloat("lookaheadMs", 100, audioObj), getString("inputDeviceId", "default", audioObj), getString("outputDeviceId", "default", audioObj), getFloat("tuningHz", 440, audioObj), getBool("safePluginScan", true, audioObj), getStringList("ignoredPlugins", audioObj), new PluginPaths(getStringList("vst3", pathsObj), getStringList("au", pathsObj), getStringList("clap", pathsObj), getStringList("lv2", pathsObj), getStringList("ladspa", pathsObj), getStringList("wam2", pathsObj)), new OscSettings(getBool("enabled", false, oscObj), max(1024, min(65535, getInt("listenPort", 8000, oscObj))), getString("targetHost", "127.0.0.1", oscObj), max(1024, min(65535, getInt("targetPort", 9000, oscObj))), getBool("sendNotes", true, oscObj), getBool("sendClock", true, oscObj))), new TransportSettings(bpm, new TimeSignature(max(1, min(32, getInt("numerator", 4, tsObj))), getInt("denominator", 4, tsObj)), max(0, min(0.75, getFloat("swing", 0, trObj))), defaultArg(pitchClassFromString(getString("rootNote", "D", trObj)), new PitchClass(2, [])), defaultArg(scaleFromString(getString("scale", "Dorian", trObj)), new ScaleKind(5, [])), getBool("metronomeEnabled", false, trObj), getInt("countInBars", 1, trObj)), groups, map(decodeTrack, trackObjs_1), new MasterBus(getFloat("volumeDb", -0.5, masterObj), getBool("limiterEnabled", true, masterObj), getFloat("limiterCeilingDb", -0.3, masterObj), getFloat("auxReverbDecay", 2.6, masterObj), getString("auxDelayDivision", "1/8D", masterObj), decodeFxChain("fxChain", masterObj)), new VideoMasterConfig(getBool("compositeAll", true, vmObj), max(0, min(1, getFloat("crossfader", 0.35, vmObj))), getStringOpt("activeSceneTrackId", vmObj), getBool("autoCycleEnabled", false, vmObj), max(1, min(32, getInt("autoCycleBars", 4, vmObj))), max(0.1, min(8, getFloat("transitionSec", 1.6, vmObj))), max(0, min(1, getFloat("masterBloom", 0.45, vmObj))), max(0, min(1, getFloat("masterScanlines", 0.18, vmObj)))))]);
                     }
                 }
                 default:

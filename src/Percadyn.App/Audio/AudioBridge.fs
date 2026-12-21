@@ -23,30 +23,44 @@ module AudioBridge =
         o
 
     let syncMixer (doc: ProjectDocument) : unit =
+        let encodeFxArr (chain: PluginSlot list) =
+            chain
+            |> List.map (fun fx ->
+                createObj [
+                    "id" ==> fx.Id
+                    "pluginId" ==> fx.PluginId
+                    "format" ==> ProjectCodec.formatToString fx.Format
+                    "enabled" ==> fx.Enabled
+                    "mix" ==> fx.Mix
+                    "params" ==> paramsToJsObj fx.Params
+                ])
+            |> List.toArray
+
+        let groupArr =
+            doc.Groups
+            |> List.map (fun g ->
+                createObj [
+                    "id" ==> g.Id
+                    "volumeDb" ==> g.VolumeDb
+                    "mute" ==> g.Mute
+                    "solo" ==> g.Solo
+                    "fxChain" ==> encodeFxArr g.FxChain
+                ])
+            |> List.toArray
+
         let trackArr =
             doc.Tracks
             |> List.map (fun t ->
-                let fxArr =
-                    t.FxChain
-                    |> List.map (fun fx ->
-                        createObj [
-                            "id" ==> fx.Id
-                            "pluginId" ==> fx.PluginId
-                            "format" ==> ProjectCodec.formatToString fx.Format
-                            "enabled" ==> fx.Enabled
-                            "mix" ==> fx.Mix
-                            "params" ==> paramsToJsObj fx.Params
-                        ])
-                    |> List.toArray
                 createObj [
                     "id" ==> t.Id
+                    "groupId" ==> (t.GroupId |> Option.defaultValue "")
                     "volumeDb" ==> t.Mixer.VolumeDb
                     "pan" ==> t.Mixer.Pan
                     "mute" ==> t.Mixer.Mute
                     "solo" ==> t.Mixer.Solo
                     "sendReverb" ==> t.Mixer.SendReverb
                     "sendDelay" ==> t.Mixer.SendDelay
-                    "fxChain" ==> fxArr
+                    "fxChain" ==> encodeFxArr t.FxChain
                 ])
             |> List.toArray
 
@@ -55,6 +69,7 @@ module AudioBridge =
                 "masterVolumeDb" ==> doc.Master.VolumeDb
                 "limiterEnabled" ==> doc.Master.LimiterEnabled
                 "limiterCeilingDb" ==> doc.Master.LimiterCeilingDb
+                "groups" ==> groupArr
                 "tracks" ==> trackArr
             ]
         engine?syncMixerState(payload) |> ignore
@@ -173,3 +188,8 @@ module AudioBridge =
 
     let stopVideoRecording () : bool =
         videoSynth?stopRecording()
+
+    let getVideoRendererBadge () : string =
+        let res : obj = videoSynth?getRendererBadge()
+        if isNull res then "GPU WebGL2" else string res
+

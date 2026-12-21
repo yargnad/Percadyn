@@ -153,6 +153,21 @@ type VideoSynthEngine =
     | OscilloLissajous
     | SpectralTerrain
     | CyberFeedback
+    | RaymarchOrb
+    | PlasmaFluid
+
+type VideoBlendMode =
+    | BlendNormal
+    | BlendScreen
+    | BlendAdd
+    | BlendMultiply
+    | BlendDifference
+    | BlendOverlay
+
+type VideoBus =
+    | VideoBusA
+    | VideoBusB
+    | VideoBusOverlay
 
 type VideoTrackConfig = {
     Engine: VideoSynthEngine
@@ -165,6 +180,11 @@ type VideoTrackConfig = {
     HueShift: float
     Scanlines: float
     Bloom: float
+    Opacity: float
+    BlendMode: VideoBlendMode
+    Bus: VideoBus
+    ChromaSplit: float
+    Glitch: float
 }
 
 type TrackKind =
@@ -172,10 +192,25 @@ type TrackKind =
     | AudioTrack of AudioClip list
     | VideoTrack of VideoTrackConfig
 
+type TrackGroup = {
+    Id: string
+    Name: string
+    Color: string
+    Collapsed: bool
+    VolumeDb: float
+    Mute: bool
+    Solo: bool
+    FxChain: PluginSlot list
+    AutoCrossfadeVideo: bool
+    CrossfadeBars: int
+    CrossfadeDurationSec: float
+}
+
 type Track = {
     Id: string
     Name: string
     Color: string
+    GroupId: string option
     Mixer: TrackMixer
     Kind: TrackKind
     FxChain: PluginSlot list
@@ -239,6 +274,17 @@ type MasterBus = {
     FxChain: PluginSlot list
 }
 
+type VideoMasterConfig = {
+    CompositeAll: bool
+    Crossfader: float
+    ActiveSceneTrackId: string option
+    AutoCycleEnabled: bool
+    AutoCycleBars: int
+    TransitionSec: float
+    MasterBloom: float
+    MasterScanlines: float
+}
+
 type ProjectMeta = {
     Title: string
     Author: string
@@ -253,8 +299,10 @@ type ProjectDocument = {
     Meta: ProjectMeta
     Audio: AudioSettings
     Transport: TransportSettings
+    Groups: TrackGroup list
     Tracks: Track list
     Master: MasterBus
+    VideoMaster: VideoMasterConfig
 }
 
 /// Result of advancing or reversing a PCA generation, including cells that moved/collided for CollisionTrigger audio.

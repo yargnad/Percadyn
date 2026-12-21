@@ -5,7 +5,7 @@ open Feliz
 open Percadyn.Domain
 open Percadyn.App.State
 
-/// Right-hand Instrument + Modular FX Rack Inspector AND Bottom Studio Mixing Console.
+/// Right-hand Instrument, Video Compositor FX, Shared Group Bus & Modular FX Rack Inspector AND Bottom Studio Mixing Console.
 module RackAndMixer =
 
     let private findPluginMeta (catalog: DiscoveredPlugin list) (pluginId: string) =
@@ -87,8 +87,176 @@ module RackAndMixer =
             ]
         ]
 
-    /// Right-hand Inspector Sidebar (Instrument synth/plugin + Modular FX Chain for selected Track or Master).
+    /// Shared Group Bus & OBS Auto-Crossfade Inspector View.
+    let private groupBusInspector (model: Model) (grp: TrackGroup) (dispatch: Msg -> unit) =
+        let members = model.Project.Tracks |> List.filter (fun t -> t.GroupId = Some grp.Id)
+        let audioMembers = members |> List.filter (fun t -> match t.Kind with VideoTrack _ -> false | _ -> true)
+        let videoMembers = members |> List.filter (fun t -> match t.Kind with VideoTrack _ -> true | _ -> false)
+        let fxTarget = Some ("__group__:" + grp.Id)
+
+        React.fragment [
+            Html.div [
+                prop.className "rack-module"
+                prop.style [ style.borderTop (2, borderStyle.solid, grp.Color) ]
+                prop.children [
+                    Html.div [
+                        prop.className "rack-module-header"
+                        prop.children [
+                            Html.div [
+                                prop.className "rack-module-title"
+                                prop.children [
+                                    Html.span [ prop.className "led-dot sage" ]
+                                    Html.span [ prop.text grp.Name ]
+                                    Html.span [ prop.className "format-tag video"; prop.text "BUS GROUP" ]
+                                ]
+                            ]
+                            Html.div [
+                                prop.style [ style.display.flex; style.gap 4 ]
+                                prop.children [
+                                    Html.button [
+                                        prop.className (if grp.Mute then "msr-btn mute-on" else "msr-btn")
+                                        prop.onClick (fun _ -> dispatch (ToggleGroupMute grp.Id))
+                                        prop.text "M"
+                                    ]
+                                    Html.button [
+                                        prop.className (if grp.Solo then "msr-btn solo-on" else "msr-btn")
+                                        prop.onClick (fun _ -> dispatch (ToggleGroupSolo grp.Id))
+                                        prop.text "S"
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ]
+                    Html.div [
+                        prop.className "rack-module-body"
+                        prop.children [
+                            Html.div [
+                                prop.style [ style.display.flex; style.alignItems.center; style.gap 6 ]
+                                prop.children [
+                                    Html.span [ prop.className "lcd-label"; prop.text "NAME" ]
+                                    Html.input [
+                                        prop.id "input-group-name"
+                                        prop.className "field-input"
+                                        prop.value grp.Name
+                                        prop.onChange (fun (s: string) -> dispatch (RenameGroup (grp.Id, s)))
+                                    ]
+                                ]
+                            ]
+                            Components.paramSlider
+                                (sprintf "grp-vol-%s" grp.Id)
+                                "Bus Volume"
+                                -60.0 12.0 0.5 grp.VolumeDb "dB" true
+                                (fun v -> dispatch (SetGroupVolume (grp.Id, v)))
+                            Html.span [
+                                prop.style [ style.fontSize 11; style.color "var(--text-secondary)" ]
+                                prop.text (sprintf "%d audio/PCA subtrack%s → shared FX bus · %d video subtrack%s" audioMembers.Length (if audioMembers.Length = 1 then "" else "s") videoMembers.Length (if videoMembers.Length = 1 then "" else "s"))
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+
+            // OBS-Style Group Video Auto-Crossfade Module
+            Html.div [
+                prop.className "rack-module"
+                prop.children [
+                    Html.div [
+                        prop.className "rack-module-header"
+                        prop.children [
+                            Html.span [ prop.className "rack-module-title"; prop.text "Video Auto-Crossfade (OBS)" ]
+                            Html.button [
+                                prop.id "btn-group-auto-crossfade"
+                                prop.className (if grp.AutoCrossfadeVideo then "hw-btn xs active-sage" else "hw-btn xs")
+                                prop.onClick (fun _ -> dispatch (SetGroupAutoCrossfade (grp.Id, not grp.AutoCrossfadeVideo)))
+                                prop.text (if grp.AutoCrossfadeVideo then "● AUTO ON" else "○ AUTO OFF")
+                            ]
+                        ]
+                    ]
+                    Html.div [
+                        prop.className "rack-module-body"
+                        prop.children [
+                            Html.div [
+                                prop.style [ style.display.flex; style.alignItems.center; style.justifyContent.spaceBetween; style.gap 8 ]
+                                prop.children [
+                                    Html.span [ prop.className "lcd-label"; prop.text "SWITCH EVERY" ]
+                                    Html.select [
+                                        prop.id "select-group-xf-bars"
+                                        prop.className "lcd-select"
+                                        prop.value (string grp.CrossfadeBars)
+                                        prop.onChange (fun (s: string) ->
+                                            match Int32.TryParse s with
+                                            | true, b -> dispatch (SetGroupCrossfadeBars (grp.Id, b))
+                                            | _ -> ())
+                                        prop.children [
+                                            for b in [ 1; 2; 4; 8; 16 ] do
+                                                Html.option [ prop.value (string b); prop.text (sprintf "%d Bar%s" b (if b = 1 then "" else "s")) ]
+                                        ]
+                                    ]
+                                ]
+                            ]
+                            Components.paramSlider
+                                (sprintf "grp-xf-dur-%s" grp.Id)
+                                "Crossfade Duration"
+                                0.15 6.0 0.05 grp.CrossfadeDurationSec "s" false
+                                (fun v -> dispatch (SetGroupCrossfadeDuration (grp.Id, v)))
+                            if not videoMembers.IsEmpty then
+                                Html.div [
+                                    prop.style [ style.display.flex; style.flexWrap.wrap; style.gap 5 ]
+                                    prop.children [
+                                        for vm in videoMembers do
+                                            let isCurrent = model.Project.VideoMaster.ActiveSceneTrackId = Some vm.Id
+                                            Html.button [
+                                                prop.key vm.Id
+                                                prop.className (if isCurrent then "hw-btn xs active-amber" else "hw-btn xs")
+                                                prop.onClick (fun _ -> dispatch (SwitchVideoScene vm.Id))
+                                                prop.text ("▶ " + vm.Name)
+                                            ]
+                                    ]
+                                ]
+                            else
+                                Html.span [
+                                    prop.style [ style.fontSize 11; style.color "var(--text-muted)" ]
+                                    prop.text "Assign 2+ Video tracks to this group to auto-transition smoothly on bar boundaries."
+                                ]
+                        ]
+                    ]
+                ]
+            ]
+
+            // Shared Group Audio FX Chain
+            Html.div [
+                prop.style [ style.display.flex; style.alignItems.center; style.justifyContent.spaceBetween; style.marginTop 4 ]
+                prop.children [
+                    Html.span [ prop.className "pane-title"; prop.text (sprintf "SHARED GROUP FX (%d)" grp.FxChain.Length) ]
+                    Html.button [
+                        prop.id "btn-add-group-fx"
+                        prop.className "hw-btn xs active-sage"
+                        prop.onClick (fun _ -> dispatch (OpenPluginBrowser ("__group__:" + grp.Id, false)))
+                        prop.text "+ Add Group FX"
+                    ]
+                ]
+            ]
+            Html.div [
+                prop.className "fx-rack-grid"
+                prop.children [
+                    if grp.FxChain.IsEmpty then
+                        Html.div [
+                            prop.style [ style.fontSize 11; style.color "var(--text-muted)"; style.padding (6, 2) ]
+                            prop.text "No shared bus inserts yet. Add a Compressor, Reverb, Saturation, or VST3/CLAP plugin to process all audio/PCA subtracks in this group together."
+                        ]
+                    else
+                        for fx in grp.FxChain do
+                            fxSlotCard model.PluginCatalog fxTarget fx dispatch
+                ]
+            ]
+        ]
+
+    /// Right-hand Inspector Sidebar (Instrument/Video Synth, Shared Group Bus FX, or Master Bus).
     let inspectorView (model: Model) (selectedTrack: Track option) (dispatch: Msg -> unit) =
+        let selectedGroup =
+            model.SelectedGroupId
+            |> Option.bind (fun gid -> model.Project.Groups |> List.tryFind (fun g -> g.Id = gid))
+
         Html.aside [
             prop.className (if model.ActiveMobileTab = TabRack then "inspector-sidebar mobile-pane-active" else "inspector-sidebar")
             prop.children [
@@ -101,10 +269,19 @@ module RackAndMixer =
                             prop.children [
                                 Html.button [
                                     prop.id "btn-inspect-track"
-                                    prop.className (if not model.InspectorTargetMaster then "hw-btn xs active-amber" else "hw-btn xs")
-                                    prop.onClick (fun _ -> dispatch (SetInspectorMaster false))
+                                    prop.className (if not model.InspectorTargetMaster && selectedGroup.IsNone then "hw-btn xs active-amber" else "hw-btn xs")
+                                    prop.onClick (fun _ ->
+                                        dispatch (SetInspectorMaster false)
+                                        if selectedGroup.IsSome then dispatch (SelectTrack model.SelectedTrackId))
                                     prop.text "Track"
                                 ]
+                                if selectedGroup.IsSome then
+                                    Html.button [
+                                        prop.id "btn-inspect-group"
+                                        prop.className (if not model.InspectorTargetMaster then "hw-btn xs active-sage" else "hw-btn xs")
+                                        prop.onClick (fun _ -> dispatch (SetInspectorMaster false))
+                                        prop.text "Group"
+                                    ]
                                 Html.button [
                                     prop.id "btn-inspect-master"
                                     prop.className (if model.InspectorTargetMaster then "hw-btn xs active-amber" else "hw-btn xs")
@@ -158,161 +335,257 @@ module RackAndMixer =
                                 prop.text "+ Add Master FX / Plugin"
                             ]
                         else
-                            match selectedTrack with
-                            | None -> Html.none
-                            | Some track ->
-                                // Instrument module for PCA tracks
-                                match track.Kind with
-                                | PcaTrack (_, inst) ->
-                                    let metaOpt = findPluginMeta model.PluginCatalog inst.PluginId
-                                    let paramDescs =
-                                        match metaOpt with
-                                        | Some m when not m.Parameters.IsEmpty -> m.Parameters
-                                        | _ ->
-                                            inst.Params
-                                            |> Map.toList
-                                            |> List.map (fun (k, v) -> { Id = k; Name = k; Min = 0.0; Max = max 1.0 (v * 2.0); DefaultValue = v; Unit = "" })
+                            match selectedGroup with
+                            | Some grp ->
+                                groupBusInspector model grp dispatch
+                            | None ->
+                                match selectedTrack with
+                                | None -> Html.none
+                                | Some track ->
+                                    // Group / Bus Routing Assignment Selector for every Track
                                     Html.div [
-                                        prop.className "rack-module"
+                                        prop.className "group-assign-bar"
                                         prop.children [
-                                            Html.div [
-                                                prop.className "rack-module-header"
+                                            Html.span [ prop.className "lcd-label"; prop.text "GROUP BUS" ]
+                                            Html.select [
+                                                prop.id "select-track-group"
+                                                prop.className "lcd-select"
+                                                prop.style [ style.flexGrow 1 ]
+                                                prop.value (track.GroupId |> Option.defaultValue "")
+                                                prop.onChange (fun (v: string) ->
+                                                    let gOpt = if String.IsNullOrWhiteSpace v then None else Some v
+                                                    dispatch (AssignTrackGroup (track.Id, gOpt)))
                                                 prop.children [
-                                                    Html.div [
-                                                        prop.className "rack-module-title"
-                                                        prop.children [
-                                                            Html.span [ prop.className "led-dot amber" ]
-                                                            Html.span [ prop.text inst.Name ]
-                                                            Components.formatBadge inst.Format
-                                                        ]
-                                                    ]
-                                                    Html.button [
-                                                        prop.id "btn-swap-instrument"
-                                                        prop.className "hw-btn xs"
-                                                        prop.onClick (fun _ -> dispatch (OpenPluginBrowser (track.Id, true)))
-                                                        prop.text "Swap"
-                                                    ]
-                                                ]
-                                            ]
-                                            Html.div [
-                                                prop.className "rack-module-body"
-                                                prop.children [
-                                                    if inst.Format = MIDI then
-                                                        Html.div [
-                                                            prop.style [ style.display.flex; style.alignItems.center; style.justifyContent.spaceBetween; style.gap 8 ]
-                                                            prop.children [
-                                                                Html.span [ prop.className "lcd-label"; prop.text "MIDI CH" ]
-                                                                Html.select [
-                                                                    prop.className "lcd-select"
-                                                                    prop.value (string inst.MidiChannel)
-                                                                    prop.onChange (fun (s: string) ->
-                                                                        match Int32.TryParse s with true, c -> dispatch (SetInstrumentMidiChannel (track.Id, c)) | _ -> ())
-                                                                    prop.children [ for ch in 1 .. 16 do Html.option [ prop.value (string ch); prop.text (sprintf "Ch %d" ch) ] ]
-                                                                ]
-                                                                Html.select [
-                                                                    prop.className "lcd-select"
-                                                                    prop.value (inst.MidiOutputId |> Option.defaultValue "")
-                                                                    prop.onChange (fun (s: string) ->
-                                                                        dispatch (SetInstrumentMidiOutput (track.Id, if String.IsNullOrEmpty s then None else Some s)))
-                                                                    prop.children [
-                                                                        Html.option [ prop.value ""; prop.text "Auto MIDI Port" ]
-                                                                        for id, name in model.MidiOutputs do
-                                                                            Html.option [ prop.value id; prop.text name ]
-                                                                    ]
-                                                                ]
-                                                            ]
-                                                        ]
-                                                    for pd in paramDescs do
-                                                        let curVal = inst.Params |> Map.tryFind pd.Id |> Option.defaultValue pd.DefaultValue
-                                                        let step = max 0.001 ((pd.Max - pd.Min) / 200.0)
-                                                        Components.paramSlider
-                                                            (sprintf "inst-%s-%s" track.Id pd.Id)
-                                                            pd.Name pd.Min pd.Max step curVal pd.Unit true
-                                                            (fun v -> dispatch (SetInstrumentParam (track.Id, pd.Id, v)))
-                                                ]
-                                            ]
-                                        ]
-                                    ]
-                                | AudioTrack _ ->
-                                     Html.div [
-                                        prop.className "rack-module"
-                                        prop.children [
-                                            Html.div [
-                                                prop.className "rack-module-header"
-                                                prop.children [
-                                                    Html.span [ prop.className "rack-module-title"; prop.text "Audio Input Strip" ]
-                                                    Html.span [ prop.className "format-tag audio"; prop.text "AUDIO" ]
-                                                ]
-                                            ]
-                                            Html.div [
-                                                prop.className "rack-module-body"
-                                                prop.children [
-                                                    Html.span [ prop.style [ style.fontSize 11.5; style.color "var(--text-secondary)" ]; prop.text "Recorded takes route directly through the insert FX chain below." ]
-                                                ]
-                                            ]
-                                        ]
-                                    ]
-                                | VideoTrack vcfg ->
-                                    Html.div [
-                                        prop.className "rack-module"
-                                        prop.children [
-                                            Html.div [
-                                                prop.className "rack-module-header"
-                                                prop.children [
-                                                    Html.div [
-                                                        prop.className "rack-module-title"
-                                                        prop.children [
-                                                            Html.span [ prop.className "led-dot amber" ]
-                                                            Html.span [ prop.text (Presets.videoEngineName vcfg.Engine) ]
-                                                        ]
-                                                    ]
-                                                    Html.span [ prop.className "format-tag video"; prop.text "VIDEO SYNTH" ]
-                                                ]
-                                            ]
-                                            Html.div [
-                                                prop.className "rack-module-body"
-                                                prop.children [
-                                                    Components.paramSlider "vid-audio-react" "Audio Reactivity" 0.0 2.0 0.02 vcfg.AudioReactivity "x" true (fun v ->
-                                                        dispatch (UpdateVideoConfig (track.Id, fun c -> { c with AudioReactivity = v })))
-                                                    Components.paramSlider "vid-pca-couple" "PCA Coupling" 0.0 2.0 0.02 vcfg.PcaCoupling "x" true (fun v ->
-                                                        dispatch (UpdateVideoConfig (track.Id, fun c -> { c with PcaCoupling = v })))
-                                                    Components.paramSlider "vid-feedback" "Feedback / Trails" 0.0 0.96 0.01 vcfg.Feedback "" false (fun v ->
-                                                        dispatch (UpdateVideoConfig (track.Id, fun c -> { c with Feedback = v })))
-                                                    Components.paramSlider "vid-symmetry" "Symmetry Folds" 1.0 16.0 1.0 (float vcfg.Symmetry) "" false (fun v ->
-                                                        dispatch (UpdateVideoConfig (track.Id, fun c -> { c with Symmetry = int (Math.Round v) })))
-                                                    Components.paramSlider "vid-speed" "Warp Speed" 0.1 3.5 0.05 vcfg.Speed "x" false (fun v ->
-                                                        dispatch (UpdateVideoConfig (track.Id, fun c -> { c with Speed = v })))
-                                                    Components.paramSlider "vid-hue" "Hue Shift" 0.0 360.0 1.0 vcfg.HueShift "°" false (fun v ->
-                                                        dispatch (UpdateVideoConfig (track.Id, fun c -> { c with HueShift = v })))
-                                                    Components.paramSlider "vid-bloom" "Phosphor Bloom" 0.0 1.0 0.02 vcfg.Bloom "" false (fun v ->
-                                                        dispatch (UpdateVideoConfig (track.Id, fun c -> { c with Bloom = v })))
-                                                    Components.paramSlider "vid-scanlines" "CRT Scanlines" 0.0 1.0 0.02 vcfg.Scanlines "" false (fun v ->
-                                                        dispatch (UpdateVideoConfig (track.Id, fun c -> { c with Scanlines = v })))
+                                                    Html.option [ prop.value ""; prop.text "None (Direct Master)" ]
+                                                    for g in model.Project.Groups do
+                                                        Html.option [ prop.value g.Id; prop.text ("Bus · " + g.Name) ]
                                                 ]
                                             ]
                                         ]
                                     ]
 
-                                // Track FX Chain
-                                Html.div [
-                                    prop.style [ style.display.flex; style.alignItems.center; style.justifyContent.spaceBetween; style.marginTop 4 ]
-                                    prop.children [
-                                        Html.span [ prop.className "pane-title"; prop.text (sprintf "FX CHAIN (%d)" track.FxChain.Length) ]
-                                        Html.button [
-                                            prop.id "btn-add-track-fx"
-                                            prop.className "hw-btn xs active-sage"
-                                            prop.onClick (fun _ -> dispatch (OpenPluginBrowser (track.Id, false)))
-                                            prop.text "+ Add FX / Plugin"
+                                    // Instrument / Audio / GPU Video Synth module
+                                    match track.Kind with
+                                    | PcaTrack (_, inst) ->
+                                        let metaOpt = findPluginMeta model.PluginCatalog inst.PluginId
+                                        let paramDescs =
+                                            match metaOpt with
+                                            | Some m when not m.Parameters.IsEmpty -> m.Parameters
+                                            | _ ->
+                                                inst.Params
+                                                |> Map.toList
+                                                |> List.map (fun (k, v) -> { Id = k; Name = k; Min = 0.0; Max = max 1.0 (v * 2.0); DefaultValue = v; Unit = "" })
+                                        Html.div [
+                                            prop.className "rack-module"
+                                            prop.children [
+                                                Html.div [
+                                                    prop.className "rack-module-header"
+                                                    prop.children [
+                                                        Html.div [
+                                                            prop.className "rack-module-title"
+                                                            prop.children [
+                                                                Html.span [ prop.className "led-dot amber" ]
+                                                                Html.span [ prop.text inst.Name ]
+                                                                Components.formatBadge inst.Format
+                                                            ]
+                                                        ]
+                                                        Html.button [
+                                                            prop.id "btn-swap-instrument"
+                                                            prop.className "hw-btn xs"
+                                                            prop.onClick (fun _ -> dispatch (OpenPluginBrowser (track.Id, true)))
+                                                            prop.text "Swap"
+                                                        ]
+                                                    ]
+                                                ]
+                                                Html.div [
+                                                    prop.className "rack-module-body"
+                                                    prop.children [
+                                                        if inst.Format = MIDI then
+                                                            Html.div [
+                                                                prop.style [ style.display.flex; style.alignItems.center; style.justifyContent.spaceBetween; style.gap 8 ]
+                                                                prop.children [
+                                                                    Html.span [ prop.className "lcd-label"; prop.text "MIDI CH" ]
+                                                                    Html.select [
+                                                                        prop.className "lcd-select"
+                                                                        prop.value (string inst.MidiChannel)
+                                                                        prop.onChange (fun (s: string) ->
+                                                                            match Int32.TryParse s with true, c -> dispatch (SetInstrumentMidiChannel (track.Id, c)) | _ -> ())
+                                                                        prop.children [ for ch in 1 .. 16 do Html.option [ prop.value (string ch); prop.text (sprintf "Ch %d" ch) ] ]
+                                                                    ]
+                                                                    Html.select [
+                                                                        prop.className "lcd-select"
+                                                                        prop.value (inst.MidiOutputId |> Option.defaultValue "")
+                                                                        prop.onChange (fun (s: string) ->
+                                                                            dispatch (SetInstrumentMidiOutput (track.Id, if String.IsNullOrEmpty s then None else Some s)))
+                                                                        prop.children [
+                                                                            Html.option [ prop.value ""; prop.text "Auto MIDI Port" ]
+                                                                            for id, name in model.MidiOutputs do
+                                                                                Html.option [ prop.value id; prop.text name ]
+                                                                        ]
+                                                                    ]
+                                                                ]
+                                                            ]
+                                                        for pd in paramDescs do
+                                                            let curVal = inst.Params |> Map.tryFind pd.Id |> Option.defaultValue pd.DefaultValue
+                                                            let step = max 0.001 ((pd.Max - pd.Min) / 200.0)
+                                                            Components.paramSlider
+                                                                (sprintf "inst-%s-%s" track.Id pd.Id)
+                                                                pd.Name pd.Min pd.Max step curVal pd.Unit true
+                                                                (fun v -> dispatch (SetInstrumentParam (track.Id, pd.Id, v)))
+                                                    ]
+                                                ]
+                                            ]
+                                        ]
+                                    | AudioTrack _ ->
+                                        Html.div [
+                                            prop.className "rack-module"
+                                            prop.children [
+                                                Html.div [
+                                                    prop.className "rack-module-header"
+                                                    prop.children [
+                                                        Html.span [ prop.className "rack-module-title"; prop.text "Audio Input Strip" ]
+                                                        Html.span [ prop.className "format-tag audio"; prop.text "AUDIO" ]
+                                                    ]
+                                                ]
+                                                Html.div [
+                                                    prop.className "rack-module-body"
+                                                    prop.children [
+                                                        Html.span [ prop.style [ style.fontSize 11.5; style.color "var(--text-secondary)" ]; prop.text "Recorded takes route through the insert FX chain below and into your assigned Group Bus or Master." ]
+                                                    ]
+                                                ]
+                                            ]
+                                        ]
+                                    | VideoTrack vcfg ->
+                                        React.fragment [
+                                            // Compositor, Blend Mode & GPU Video FX Module
+                                            Html.div [
+                                                prop.className "rack-module"
+                                                prop.children [
+                                                    Html.div [
+                                                        prop.className "rack-module-header"
+                                                        prop.children [
+                                                            Html.div [
+                                                                prop.className "rack-module-title"
+                                                                prop.children [
+                                                                    Html.span [ prop.className "led-dot sage" ]
+                                                                    Html.span [ prop.text "GPU Compositor & FX" ]
+                                                                ]
+                                                            ]
+                                                            Html.span [ prop.className "format-tag video"; prop.text "WEBGL2" ]
+                                                        ]
+                                                    ]
+                                                    Html.div [
+                                                        prop.className "rack-module-body"
+                                                        prop.children [
+                                                            Html.div [
+                                                                prop.style [ style.display.flex; style.alignItems.center; style.justifyContent.spaceBetween; style.gap 6 ]
+                                                                prop.children [
+                                                                    Html.span [ prop.className "lcd-label"; prop.text "VJ BUS" ]
+                                                                    Html.div [
+                                                                        prop.style [ style.display.flex; style.gap 4 ]
+                                                                        prop.children [
+                                                                            for (busVal, label) in [ VideoBusA, "Deck A"; VideoBusB, "Deck B"; VideoBusOverlay, "Overlay" ] do
+                                                                                Html.button [
+                                                                                    prop.key label
+                                                                                    prop.className (if vcfg.Bus = busVal then "hw-btn xs active-amber" else "hw-btn xs")
+                                                                                    prop.onClick (fun _ -> dispatch (UpdateVideoConfig (track.Id, fun c -> { c with Bus = busVal })))
+                                                                                    prop.text label
+                                                                                ]
+                                                                        ]
+                                                                    ]
+                                                                ]
+                                                            ]
+                                                            Html.div [
+                                                                prop.style [ style.display.flex; style.alignItems.center; style.justifyContent.spaceBetween; style.gap 6 ]
+                                                                prop.children [
+                                                                    Html.span [ prop.className "lcd-label"; prop.text "BLEND MODE" ]
+                                                                    Html.select [
+                                                                        prop.id "select-video-blend"
+                                                                        prop.className "lcd-select"
+                                                                        prop.value (ProjectCodec.blendModeToString vcfg.BlendMode)
+                                                                        prop.onChange (fun (v: string) ->
+                                                                            let bm = ProjectCodec.blendModeFromString v
+                                                                            dispatch (UpdateVideoConfig (track.Id, fun c -> { c with BlendMode = bm })))
+                                                                        prop.children [
+                                                                            for bm in Presets.allBlendModes do
+                                                                                let s = ProjectCodec.blendModeToString bm
+                                                                                Html.option [ prop.value s; prop.text s ]
+                                                                        ]
+                                                                    ]
+                                                                ]
+                                                            ]
+                                                            Components.paramSlider "vid-opacity" "Layer Opacity" 0.0 1.0 0.01 vcfg.Opacity "" true (fun v ->
+                                                                dispatch (UpdateVideoConfig (track.Id, fun c -> { c with Opacity = v })))
+                                                            Components.paramSlider "vid-chroma" "Chroma Split (RGB)" 0.0 1.0 0.01 vcfg.ChromaSplit "" false (fun v ->
+                                                                dispatch (UpdateVideoConfig (track.Id, fun c -> { c with ChromaSplit = v })))
+                                                            Components.paramSlider "vid-glitch" "Beat Glitch FX" 0.0 1.0 0.01 vcfg.Glitch "" false (fun v ->
+                                                                dispatch (UpdateVideoConfig (track.Id, fun c -> { c with Glitch = v })))
+                                                        ]
+                                                    ]
+                                                ]
+                                            ]
+                                            // Synth Shader Parameters Module
+                                            Html.div [
+                                                prop.className "rack-module"
+                                                prop.children [
+                                                    Html.div [
+                                                        prop.className "rack-module-header"
+                                                        prop.children [
+                                                            Html.div [
+                                                                prop.className "rack-module-title"
+                                                                prop.children [
+                                                                    Html.span [ prop.className "led-dot amber" ]
+                                                                    Html.span [ prop.text (Presets.videoEngineName vcfg.Engine) ]
+                                                                ]
+                                                            ]
+                                                            Html.span [ prop.className "format-tag video"; prop.text "SHADER" ]
+                                                        ]
+                                                    ]
+                                                    Html.div [
+                                                        prop.className "rack-module-body"
+                                                        prop.children [
+                                                            Components.paramSlider "vid-audio-react" "Audio Reactivity" 0.0 2.0 0.02 vcfg.AudioReactivity "x" true (fun v ->
+                                                                dispatch (UpdateVideoConfig (track.Id, fun c -> { c with AudioReactivity = v })))
+                                                            Components.paramSlider "vid-pca-couple" "PCA Coupling" 0.0 2.0 0.02 vcfg.PcaCoupling "x" true (fun v ->
+                                                                dispatch (UpdateVideoConfig (track.Id, fun c -> { c with PcaCoupling = v })))
+                                                            Components.paramSlider "vid-feedback" "Feedback / Trails" 0.0 0.96 0.01 vcfg.Feedback "" false (fun v ->
+                                                                dispatch (UpdateVideoConfig (track.Id, fun c -> { c with Feedback = v })))
+                                                            Components.paramSlider "vid-symmetry" "Symmetry Folds" 1.0 16.0 1.0 (float vcfg.Symmetry) "" false (fun v ->
+                                                                dispatch (UpdateVideoConfig (track.Id, fun c -> { c with Symmetry = int (Math.Round v) })))
+                                                            Components.paramSlider "vid-speed" "Warp Speed" 0.1 3.5 0.05 vcfg.Speed "x" false (fun v ->
+                                                                dispatch (UpdateVideoConfig (track.Id, fun c -> { c with Speed = v })))
+                                                            Components.paramSlider "vid-hue" "Hue Shift" 0.0 360.0 1.0 vcfg.HueShift "°" false (fun v ->
+                                                                dispatch (UpdateVideoConfig (track.Id, fun c -> { c with HueShift = v })))
+                                                            Components.paramSlider "vid-bloom" "Phosphor Bloom" 0.0 1.0 0.02 vcfg.Bloom "" false (fun v ->
+                                                                dispatch (UpdateVideoConfig (track.Id, fun c -> { c with Bloom = v })))
+                                                            Components.paramSlider "vid-scanlines" "CRT Scanlines" 0.0 1.0 0.02 vcfg.Scanlines "" false (fun v ->
+                                                                dispatch (UpdateVideoConfig (track.Id, fun c -> { c with Scanlines = v })))
+                                                        ]
+                                                    ]
+                                                ]
+                                            ]
+                                        ]
+
+                                    // Track FX Chain
+                                    Html.div [
+                                        prop.style [ style.display.flex; style.alignItems.center; style.justifyContent.spaceBetween; style.marginTop 4 ]
+                                        prop.children [
+                                            Html.span [ prop.className "pane-title"; prop.text (sprintf "FX CHAIN (%d)" track.FxChain.Length) ]
+                                            Html.button [
+                                                prop.id "btn-add-track-fx"
+                                                prop.className "hw-btn xs active-sage"
+                                                prop.onClick (fun _ -> dispatch (OpenPluginBrowser (track.Id, false)))
+                                                prop.text "+ Add FX / Plugin"
+                                            ]
                                         ]
                                     ]
-                                ]
-                                Html.div [
-                                    prop.className "fx-rack-grid"
-                                    prop.children [
-                                        for fx in track.FxChain do
-                                            fxSlotCard model.PluginCatalog (Some track.Id) fx dispatch
+                                    Html.div [
+                                        prop.className "fx-rack-grid"
+                                        prop.children [
+                                            for fx in track.FxChain do
+                                                fxSlotCard model.PluginCatalog (Some track.Id) fx dispatch
+                                        ]
                                     ]
-                                ]
                     ]
                 ]
             ]
@@ -323,6 +596,10 @@ module RackAndMixer =
         let isMobileMixer = model.ActiveMobileTab = TabMixer
         if not model.ShowMixer && not isMobileMixer then Html.none
         else
+            let videoCount =
+                model.Project.Tracks
+                |> List.filter (fun t -> match t.Kind with VideoTrack _ -> true | _ -> false)
+                |> List.length
             Html.section [
                 prop.className (if isMobileMixer then "mixer-dock mobile-pane-active" else "mixer-dock")
                 prop.children [
@@ -434,6 +711,80 @@ module RackAndMixer =
                                                     prop.text "R"
                                                 ]
                                                 Html.span [ prop.style [ style.fontFamily "var(--font-mono)"; style.fontSize 9; style.color "var(--text-muted)"; style.marginLeft length.auto ]; prop.text "REV/DEL" ]
+                                            ]
+                                        ]
+                                    ]
+                                ]
+
+                            // Shared Group Bus Strips
+                            for g in model.Project.Groups do
+                                Html.div [
+                                    prop.key g.Id
+                                    prop.className "mixer-strip group-bus"
+                                    prop.style [ style.borderTop (2, borderStyle.solid, g.Color) ]
+                                    prop.children [
+                                        Html.div [
+                                            prop.style [ style.display.flex; style.alignItems.center; style.justifyContent.spaceBetween; style.gap 4 ]
+                                            prop.children [
+                                                Html.span [ prop.className "mixer-strip-name"; prop.style [ style.color g.Color ]; prop.text g.Name ]
+                                                Html.span [ prop.className "format-tag video"; prop.text "BUS" ]
+                                            ]
+                                        ]
+                                        Html.div [
+                                            prop.className "mixer-controls-col"
+                                            prop.style [ style.justifyContent.center; style.gap 6 ]
+                                            prop.children [
+                                                Components.StudioSlider(sprintf "mix-grp-%s" g.Id, -60.0, 12.0, 0.5, g.VolumeDb, true, Some "Group Bus Volume", fun v -> dispatch (SetGroupVolume (g.Id, v)))
+                                                Html.button [
+                                                    prop.className (if model.SelectedGroupId = Some g.Id then "hw-btn xs active-sage" else "hw-btn xs")
+                                                    prop.onClick (fun _ -> dispatch (SelectGroup g.Id))
+                                                    prop.text (sprintf "Bus FX (%d)" g.FxChain.Length)
+                                                ]
+                                            ]
+                                        ]
+                                        Html.div [
+                                            prop.className "msr-row"
+                                            prop.children [
+                                                Html.button [
+                                                    prop.className (if g.Mute then "msr-btn mute-on" else "msr-btn")
+                                                    prop.onClick (fun _ -> dispatch (ToggleGroupMute g.Id))
+                                                    prop.text "M"
+                                                ]
+                                                Html.button [
+                                                    prop.className (if g.Solo then "msr-btn solo-on" else "msr-btn")
+                                                    prop.onClick (fun _ -> dispatch (ToggleGroupSolo g.Id))
+                                                    prop.text "S"
+                                                ]
+                                                if g.AutoCrossfadeVideo then
+                                                    Html.span [ prop.style [ style.fontFamily "var(--font-mono)"; style.fontSize 9; style.color "var(--sage)"; style.marginLeft length.auto ]; prop.text (sprintf "XF %dB" g.CrossfadeBars) ]
+                                            ]
+                                        ]
+                                    ]
+                                ]
+
+                            // Compact VJ A/B Crossfader Strip when 2+ Video Tracks exist
+                            if videoCount >= 2 then
+                                Html.div [
+                                    prop.className "mixer-strip aux"
+                                    prop.style [ style.borderTop (2, borderStyle.solid, "#C8A86B") ]
+                                    prop.children [
+                                        Html.div [
+                                            prop.style [ style.display.flex; style.alignItems.center; style.justifyContent.spaceBetween ]
+                                            prop.children [
+                                                Html.span [ prop.className "mixer-strip-name"; prop.style [ style.color "#e6c684" ]; prop.text "VJ MIXER" ]
+                                                Html.span [ prop.className "format-tag video"; prop.text "A↔B" ]
+                                            ]
+                                        ]
+                                        Html.div [
+                                            prop.className "mixer-controls-col"
+                                            prop.style [ style.justifyContent.center; style.gap 6 ]
+                                            prop.children [
+                                                Components.StudioSlider("mixer-vj-xfader", 0.0, 1.0, 0.01, model.Project.VideoMaster.Crossfader, true, Some "Video Crossfader A/B", fun v -> dispatch (UpdateVideoMaster (fun vm -> { vm with Crossfader = v; CompositeAll = true })))
+                                                Html.button [
+                                                    prop.className (if model.Project.VideoMaster.CompositeAll then "hw-btn xs active-amber" else "hw-btn xs active-steel")
+                                                    prop.onClick (fun _ -> dispatch (UpdateVideoMaster (fun vm -> { vm with CompositeAll = not vm.CompositeAll })))
+                                                    prop.text (if model.Project.VideoMaster.CompositeAll then "Mode: A/B Blend" else "Mode: OBS Scene")
+                                                ]
                                             ]
                                         ]
                                     ]

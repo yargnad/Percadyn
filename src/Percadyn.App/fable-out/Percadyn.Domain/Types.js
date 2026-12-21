@@ -275,16 +275,46 @@ export class VideoSynthEngine extends Union {
         this.fields = fields;
     }
     cases() {
-        return ["ReactionLattice", "KaleidoScope", "OscilloLissajous", "SpectralTerrain", "CyberFeedback"];
+        return ["ReactionLattice", "KaleidoScope", "OscilloLissajous", "SpectralTerrain", "CyberFeedback", "RaymarchOrb", "PlasmaFluid"];
     }
 }
 
 export function VideoSynthEngine_$reflection() {
-    return union_type("Percadyn.Domain.VideoSynthEngine", [], VideoSynthEngine, () => [[], [], [], [], []]);
+    return union_type("Percadyn.Domain.VideoSynthEngine", [], VideoSynthEngine, () => [[], [], [], [], [], [], []]);
+}
+
+export class VideoBlendMode extends Union {
+    constructor(tag, fields) {
+        super();
+        this.tag = tag;
+        this.fields = fields;
+    }
+    cases() {
+        return ["BlendNormal", "BlendScreen", "BlendAdd", "BlendMultiply", "BlendDifference", "BlendOverlay"];
+    }
+}
+
+export function VideoBlendMode_$reflection() {
+    return union_type("Percadyn.Domain.VideoBlendMode", [], VideoBlendMode, () => [[], [], [], [], [], []]);
+}
+
+export class VideoBus extends Union {
+    constructor(tag, fields) {
+        super();
+        this.tag = tag;
+        this.fields = fields;
+    }
+    cases() {
+        return ["VideoBusA", "VideoBusB", "VideoBusOverlay"];
+    }
+}
+
+export function VideoBus_$reflection() {
+    return union_type("Percadyn.Domain.VideoBus", [], VideoBus, () => [[], [], []]);
 }
 
 export class VideoTrackConfig extends Record {
-    constructor(Engine, SourceTrackId, AudioReactivity, PcaCoupling, Feedback, Symmetry, Speed, HueShift, Scanlines, Bloom) {
+    constructor(Engine, SourceTrackId, AudioReactivity, PcaCoupling, Feedback, Symmetry, Speed, HueShift, Scanlines, Bloom, Opacity, BlendMode, Bus, ChromaSplit, Glitch) {
         super();
         this.Engine = Engine;
         this.SourceTrackId = SourceTrackId;
@@ -296,11 +326,16 @@ export class VideoTrackConfig extends Record {
         this.HueShift = HueShift;
         this.Scanlines = Scanlines;
         this.Bloom = Bloom;
+        this.Opacity = Opacity;
+        this.BlendMode = BlendMode;
+        this.Bus = Bus;
+        this.ChromaSplit = ChromaSplit;
+        this.Glitch = Glitch;
     }
 }
 
 export function VideoTrackConfig_$reflection() {
-    return record_type("Percadyn.Domain.VideoTrackConfig", [], VideoTrackConfig, () => [["Engine", VideoSynthEngine_$reflection()], ["SourceTrackId", option_type(string_type)], ["AudioReactivity", float64_type], ["PcaCoupling", float64_type], ["Feedback", float64_type], ["Symmetry", int32_type], ["Speed", float64_type], ["HueShift", float64_type], ["Scanlines", float64_type], ["Bloom", float64_type]]);
+    return record_type("Percadyn.Domain.VideoTrackConfig", [], VideoTrackConfig, () => [["Engine", VideoSynthEngine_$reflection()], ["SourceTrackId", option_type(string_type)], ["AudioReactivity", float64_type], ["PcaCoupling", float64_type], ["Feedback", float64_type], ["Symmetry", int32_type], ["Speed", float64_type], ["HueShift", float64_type], ["Scanlines", float64_type], ["Bloom", float64_type], ["Opacity", float64_type], ["BlendMode", VideoBlendMode_$reflection()], ["Bus", VideoBus_$reflection()], ["ChromaSplit", float64_type], ["Glitch", float64_type]]);
 }
 
 export class TrackKind extends Union {
@@ -318,12 +353,34 @@ export function TrackKind_$reflection() {
     return union_type("Percadyn.Domain.TrackKind", [], TrackKind, () => [[["Item1", PcaTrackConfig_$reflection()], ["Item2", InstrumentConfig_$reflection()]], [["Item", list_type(AudioClip_$reflection())]], [["Item", VideoTrackConfig_$reflection()]]]);
 }
 
-export class Track extends Record {
-    constructor(Id, Name, Color, Mixer, Kind, FxChain) {
+export class TrackGroup extends Record {
+    constructor(Id, Name, Color, Collapsed, VolumeDb, Mute, Solo, FxChain, AutoCrossfadeVideo, CrossfadeBars, CrossfadeDurationSec) {
         super();
         this.Id = Id;
         this.Name = Name;
         this.Color = Color;
+        this.Collapsed = Collapsed;
+        this.VolumeDb = VolumeDb;
+        this.Mute = Mute;
+        this.Solo = Solo;
+        this.FxChain = FxChain;
+        this.AutoCrossfadeVideo = AutoCrossfadeVideo;
+        this.CrossfadeBars = (CrossfadeBars | 0);
+        this.CrossfadeDurationSec = CrossfadeDurationSec;
+    }
+}
+
+export function TrackGroup_$reflection() {
+    return record_type("Percadyn.Domain.TrackGroup", [], TrackGroup, () => [["Id", string_type], ["Name", string_type], ["Color", string_type], ["Collapsed", bool_type], ["VolumeDb", float64_type], ["Mute", bool_type], ["Solo", bool_type], ["FxChain", list_type(PluginSlot_$reflection())], ["AutoCrossfadeVideo", bool_type], ["CrossfadeBars", int32_type], ["CrossfadeDurationSec", float64_type]]);
+}
+
+export class Track extends Record {
+    constructor(Id, Name, Color, GroupId, Mixer, Kind, FxChain) {
+        super();
+        this.Id = Id;
+        this.Name = Name;
+        this.Color = Color;
+        this.GroupId = GroupId;
         this.Mixer = Mixer;
         this.Kind = Kind;
         this.FxChain = FxChain;
@@ -331,7 +388,7 @@ export class Track extends Record {
 }
 
 export function Track_$reflection() {
-    return record_type("Percadyn.Domain.Track", [], Track, () => [["Id", string_type], ["Name", string_type], ["Color", string_type], ["Mixer", TrackMixer_$reflection()], ["Kind", TrackKind_$reflection()], ["FxChain", list_type(PluginSlot_$reflection())]]);
+    return record_type("Percadyn.Domain.Track", [], Track, () => [["Id", string_type], ["Name", string_type], ["Color", string_type], ["GroupId", option_type(string_type)], ["Mixer", TrackMixer_$reflection()], ["Kind", TrackKind_$reflection()], ["FxChain", list_type(PluginSlot_$reflection())]]);
 }
 
 export class PluginPaths extends Record {
@@ -434,6 +491,24 @@ export function MasterBus_$reflection() {
     return record_type("Percadyn.Domain.MasterBus", [], MasterBus, () => [["VolumeDb", float64_type], ["LimiterEnabled", bool_type], ["LimiterCeilingDb", float64_type], ["AuxReverbDecay", float64_type], ["AuxDelayDivision", string_type], ["FxChain", list_type(PluginSlot_$reflection())]]);
 }
 
+export class VideoMasterConfig extends Record {
+    constructor(CompositeAll, Crossfader, ActiveSceneTrackId, AutoCycleEnabled, AutoCycleBars, TransitionSec, MasterBloom, MasterScanlines) {
+        super();
+        this.CompositeAll = CompositeAll;
+        this.Crossfader = Crossfader;
+        this.ActiveSceneTrackId = ActiveSceneTrackId;
+        this.AutoCycleEnabled = AutoCycleEnabled;
+        this.AutoCycleBars = (AutoCycleBars | 0);
+        this.TransitionSec = TransitionSec;
+        this.MasterBloom = MasterBloom;
+        this.MasterScanlines = MasterScanlines;
+    }
+}
+
+export function VideoMasterConfig_$reflection() {
+    return record_type("Percadyn.Domain.VideoMasterConfig", [], VideoMasterConfig, () => [["CompositeAll", bool_type], ["Crossfader", float64_type], ["ActiveSceneTrackId", option_type(string_type)], ["AutoCycleEnabled", bool_type], ["AutoCycleBars", int32_type], ["TransitionSec", float64_type], ["MasterBloom", float64_type], ["MasterScanlines", float64_type]]);
+}
+
 export class ProjectMeta extends Record {
     constructor(Title, Author, Description, Tags, CreatedAt, UpdatedAt) {
         super();
@@ -451,19 +526,21 @@ export function ProjectMeta_$reflection() {
 }
 
 export class ProjectDocument extends Record {
-    constructor(SchemaVersion, Meta, Audio, Transport, Tracks, Master) {
+    constructor(SchemaVersion, Meta, Audio, Transport, Groups, Tracks, Master, VideoMaster) {
         super();
         this.SchemaVersion = SchemaVersion;
         this.Meta = Meta;
         this.Audio = Audio;
         this.Transport = Transport;
+        this.Groups = Groups;
         this.Tracks = Tracks;
         this.Master = Master;
+        this.VideoMaster = VideoMaster;
     }
 }
 
 export function ProjectDocument_$reflection() {
-    return record_type("Percadyn.Domain.ProjectDocument", [], ProjectDocument, () => [["SchemaVersion", string_type], ["Meta", ProjectMeta_$reflection()], ["Audio", AudioSettings_$reflection()], ["Transport", TransportSettings_$reflection()], ["Tracks", list_type(Track_$reflection())], ["Master", MasterBus_$reflection()]]);
+    return record_type("Percadyn.Domain.ProjectDocument", [], ProjectDocument, () => [["SchemaVersion", string_type], ["Meta", ProjectMeta_$reflection()], ["Audio", AudioSettings_$reflection()], ["Transport", TransportSettings_$reflection()], ["Groups", list_type(TrackGroup_$reflection())], ["Tracks", list_type(Track_$reflection())], ["Master", MasterBus_$reflection()], ["VideoMaster", VideoMasterConfig_$reflection()]]);
 }
 
 export class StepResult extends Record {

@@ -255,8 +255,8 @@ if [[ "$OS" == "Darwin" ]]; then
   <key>CFBundleName</key><string>Percadyn Studio</string>
   <key>CFBundleDisplayName</key><string>Percadyn Studio</string>
   <key>CFBundleIdentifier</key><string>dev.percadyn.studio</string>
-  <key>CFBundleVersion</key><string>1.2.2</string>
-  <key>CFBundleShortVersionString</key><string>1.2.2</string>
+  <key>CFBundleVersion</key><string>1.3.0</string>
+  <key>CFBundleShortVersionString</key><string>1.3.0</string>
   <key>CFBundleExecutable</key><string>percadyn-launcher</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -298,7 +298,7 @@ fi
 
 echo ""
 ok "============================================================"
-ok " Percadyn Studio v1.2.2 installed successfully!"
+ok " Percadyn Studio v1.3.0 installed successfully!"
 ok "============================================================"
 echo "  Launch CLI : $BIN_DIR/$APP_SLUG"
 echo "  Local URI  : $LOCAL_URI_STATUS"

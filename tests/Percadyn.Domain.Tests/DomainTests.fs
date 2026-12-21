@@ -141,9 +141,18 @@ let ``VideoTrack, OSC settings, and plugin ignore list round-trip cleanly`` () =
         Assert.Equal("192.168.1.50", decoded.Audio.Osc.TargetHost)
         Assert.Equal(9010, decoded.Audio.Osc.TargetPort)
         Assert.False(decoded.Audio.Osc.SendClock)
-        let videoOpt =
+        let videoTracks =
             decoded.Tracks
-            |> List.tryPick (fun t -> match t.Kind with VideoTrack v -> Some v | _ -> None)
-        Assert.True(videoOpt.IsSome)
-        Assert.Equal(ReactionLattice, videoOpt.Value.Engine)
+            |> List.choose (fun t -> match t.Kind with VideoTrack v -> Some (t, v) | _ -> None)
+        Assert.Equal(2, videoTracks.Length)
+        Assert.Equal(ReactionLattice, (snd videoTracks.[0]).Engine)
+        Assert.Equal(RaymarchOrb, (snd videoTracks.[1]).Engine)
+        Assert.Equal(BlendScreen, (snd videoTracks.[1]).BlendMode)
+        Assert.Equal(VideoBusB, (snd videoTracks.[1]).Bus)
+        Assert.Equal(Some "group-visual-stage", (fst videoTracks.[0]).GroupId)
+        Assert.Single(decoded.Groups) |> ignore
+        Assert.Equal("Visual Stage", decoded.Groups.[0].Name)
+        Assert.True(decoded.VideoMaster.CompositeAll)
+        Assert.InRange(decoded.VideoMaster.Crossfader, 0.34, 0.36)
+
 

@@ -326,17 +326,17 @@ function LatticeCanvasView(p) {
             const row_1 = patternInput_1[1] | 0;
             const col_1 = patternInput_1[0] | 0;
             if (patternInput_1[2]) {
-                p.Dispatch(new Msg(22, [p.Track.Id, row_1]));
+                p.Dispatch(new Msg(39, [p.Track.Id, row_1]));
             }
             else if (ev_1.button === 2) {
                 draggingRef.current = 2;
                 lastCellRef.current = [col_1, row_1];
-                p.Dispatch(new Msg(21, [p.Track.Id, col_1, row_1]));
+                p.Dispatch(new Msg(38, [p.Track.Id, col_1, row_1]));
             }
             else {
                 draggingRef.current = 1;
                 lastCellRef.current = [col_1, row_1];
-                p.Dispatch(new Msg(20, [p.Track.Id, col_1, row_1, true]));
+                p.Dispatch(new Msg(37, [p.Track.Id, col_1, row_1, true]));
             }
         },
         onPointerMove: (ev_2) => {
@@ -351,10 +351,10 @@ function LatticeCanvasView(p) {
                 if ((draggingRef.current !== 0) && !equals(lastCellRef.current, [col_2, row_2])) {
                     lastCellRef.current = [col_2, row_2];
                     if (draggingRef.current === 2) {
-                        p.Dispatch(new Msg(21, [p.Track.Id, col_2, row_2]));
+                        p.Dispatch(new Msg(38, [p.Track.Id, col_2, row_2]));
                     }
                     else {
-                        p.Dispatch(new Msg(20, [p.Track.Id, col_2, row_2, false]));
+                        p.Dispatch(new Msg(37, [p.Track.Id, col_2, row_2, false]));
                     }
                 }
             }
@@ -389,7 +389,7 @@ export function pcaStageView(model, track, pca, dispatch) {
         id: id,
         className: isActive ? "hw-btn sm active-amber" : "hw-btn sm",
         onClick: (_arg) => {
-            dispatch(new Msg(23, [brush]));
+            dispatch(new Msg(40, [brush]));
         },
         children: label,
     });
@@ -413,7 +413,7 @@ export function pcaStageView(model, track, pca, dispatch) {
             accentAmber: true,
             title: "Brush Velocity",
             onChange: (v) => {
-                dispatch(new Msg(24, [~~round(v)]));
+                dispatch(new Msg(41, [~~round(v)]));
             },
         })], ["children", reactApi.Children.toArray(Array.from(elems_1))])]))), createElement("span", {
             className: "param-val",
@@ -427,7 +427,7 @@ export function pcaStageView(model, track, pca, dispatch) {
             children: "RULE",
         }), createElement("select", createObj(ofArray([["id", "select-margolus-rule"], ["className", "lcd-select"], ["value", ruleToString(pca.Rule)], ["onChange", (ev) => {
             iterate((r) => {
-                dispatch(new Msg(26, [track.Id, r]));
+                dispatch(new Msg(43, [track.Id, r]));
             }, toArray(ruleFromString(ev.target.value)));
         }], (elems_4 = toList(delay(() => map((r_1) => createElement("option", {
             value: ruleToString(r_1),
@@ -436,7 +436,7 @@ export function pcaStageView(model, track, pca, dispatch) {
             className: "lcd-label",
             children: "TRIG",
         }), createElement("select", createObj(ofArray([["id", "select-trigger-mode"], ["className", "lcd-select"], ["value", triggerToString(pca.TriggerMode)], ["onChange", (ev_1) => {
-            dispatch(new Msg(27, [track.Id, triggerFromString(ev_1.target.value)]));
+            dispatch(new Msg(44, [track.Id, triggerFromString(ev_1.target.value)]));
         }], (elems_5 = [createElement("option", {
             value: "Hybrid",
             children: "Hybrid",
@@ -456,7 +456,7 @@ export function pcaStageView(model, track, pca, dispatch) {
                 outArg = (v_1 | 0);
             })), outArg];
             if (matchValue_2[0]) {
-                dispatch(new Msg(28, [track.Id, matchValue_2[1]]));
+                dispatch(new Msg(45, [track.Id, matchValue_2[1]]));
             }
         }], (elems_6 = toList(delay(() => map((o) => createElement("option", {
             value: int32ToString(o),
@@ -471,7 +471,7 @@ export function pcaStageView(model, track, pca, dispatch) {
                 outArg_1 = (v_3 | 0);
             })), outArg_1];
             if (matchValue_3[0]) {
-                dispatch(new Msg(29, [track.Id, matchValue_3[1]]));
+                dispatch(new Msg(46, [track.Id, matchValue_3[1]]));
             }
         }], (elems_7 = toList(delay(() => map((n) => createElement("option", {
             value: int32ToString(n),
@@ -480,7 +480,7 @@ export function pcaStageView(model, track, pca, dispatch) {
             id: "btn-phase-overlay",
             className: model.ShowPhaseOverlay ? "hw-btn sm active-steel" : "hw-btn sm",
             onClick: (_arg_1) => {
-                dispatch(new Msg(33, []));
+                dispatch(new Msg(50, []));
             },
             children: "2×2",
         }), createElement("button", {
@@ -488,21 +488,21 @@ export function pcaStageView(model, track, pca, dispatch) {
             className: "hw-btn sm desktop-up",
             title: "Snapshot current lattice as Seed (Gen 0)",
             onClick: (_arg_2) => {
-                dispatch(new Msg(32, [track.Id]));
+                dispatch(new Msg(49, [track.Id]));
             },
             children: "Seed",
         }), createElement("button", {
             id: "btn-randomize-grid",
             className: "hw-btn sm",
             onClick: (_arg_3) => {
-                dispatch(new Msg(31, [track.Id]));
+                dispatch(new Msg(48, [track.Id]));
             },
             children: "Rand",
         }), createElement("button", {
             id: "btn-clear-grid",
             className: "hw-btn sm",
             onClick: (_arg_4) => {
-                dispatch(new Msg(30, [track.Id]));
+                dispatch(new Msg(47, [track.Id]));
             },
             children: "Clear",
         })], ["children", reactApi.Children.toArray(Array.from(elems_9))])])))], ["children", reactApi.Children.toArray(Array.from(elems_10))])])))), delay(() => {
@@ -527,7 +527,7 @@ export function pcaStageView(model, track, pca, dispatch) {
                 decimals: 0,
                 widthPx: 34,
                 onCommit: (v_5) => {
-                    dispatch(new Msg(25, [~~round(v_5), model.EucSteps, model.EucRotation]));
+                    dispatch(new Msg(42, [~~round(v_5), model.EucSteps, model.EucRotation]));
                 },
             }), createElement("span", {
                 children: "Steps:",
@@ -541,7 +541,7 @@ export function pcaStageView(model, track, pca, dispatch) {
                 decimals: 0,
                 widthPx: 34,
                 onCommit: (v_6) => {
-                    dispatch(new Msg(25, [model.EucBeats, ~~round(v_6), model.EucRotation]));
+                    dispatch(new Msg(42, [model.EucBeats, ~~round(v_6), model.EucRotation]));
                 },
             }), createElement("span", {
                 children: "Rot:",
@@ -555,7 +555,7 @@ export function pcaStageView(model, track, pca, dispatch) {
                 decimals: 0,
                 widthPx: 30,
                 onCommit: (v_7) => {
-                    dispatch(new Msg(25, [model.EucBeats, model.EucSteps, ~~round(v_7)]));
+                    dispatch(new Msg(42, [model.EucBeats, model.EucSteps, ~~round(v_7)]));
                 },
             }), createElement("span", {
                 className: "euc-dots",
@@ -622,35 +622,35 @@ export function audioStageView(model, track, clips, dispatch) {
             id: "btn-rec-src-master",
             className: equals(model.RecordSource, new RecordSource(0, [])) ? "hw-btn sm active-amber" : "hw-btn sm",
             onClick: (_arg) => {
-                dispatch(new Msg(59, [new RecordSource(0, [])]));
+                dispatch(new Msg(76, [new RecordSource(0, [])]));
             },
             children: "Master Bus Bounce",
         })), delay(() => append(singleton_1(createElement("button", {
             id: "btn-rec-src-mic",
             className: equals(model.RecordSource, new RecordSource(1, [])) ? "hw-btn sm active-coral" : "hw-btn sm",
             onClick: (_arg_1) => {
-                dispatch(new Msg(59, [new RecordSource(1, [])]));
+                dispatch(new Msg(76, [new RecordSource(1, [])]));
             },
             children: "Live Mic / Line In",
         })), delay(() => append(singleton_1(createElement("button", {
             id: "btn-track-monitor",
             className: track.Mixer.MonitorInput ? "hw-btn sm active-sage" : "hw-btn sm",
             onClick: (_arg_2) => {
-                dispatch(new Msg(39, [track.Id]));
+                dispatch(new Msg(56, [track.Id]));
             },
             children: track.Mixer.MonitorInput ? "Monitor: ON" : "Monitor: OFF",
         })), delay(() => append(singleton_1(createElement("button", {
             id: "btn-deck-record",
             className: model.IsRecording ? "hw-btn active-coral" : "hw-btn",
             onClick: (_arg_3) => {
-                dispatch(new Msg(60, []));
+                dispatch(new Msg(77, []));
             },
             children: model.IsRecording ? "■ STOP RECORDING" : "● START RECORDING",
         })), delay(() => (model.LastWavAvailable ? singleton_1(createElement("button", {
             id: "btn-deck-download-wav",
             className: "hw-btn active-sage",
             onClick: (_arg_4) => {
-                dispatch(new Msg(65, []));
+                dispatch(new Msg(82, []));
             },
             children: "⬇ Export WAV",
         })) : empty()))))))))))), ["children", reactApi.Children.toArray(Array.from(elems_1))])])))], ["children", reactApi.Children.toArray(Array.from(elems_2))])])))), delay(() => {
@@ -704,19 +704,19 @@ export function audioStageView(model, track, clips, dispatch) {
                     })], ["children", reactApi.Children.toArray(Array.from(elems_4))])]))), createElement("div", createObj(ofArray([["className", "toolbar-cluster"], (elems_5 = [createElement("button", {
                         className: "hw-btn sm active-amber",
                         onClick: (_arg_5) => {
-                            dispatch(new Msg(62, [track.Id, clip.Id]));
+                            dispatch(new Msg(79, [track.Id, clip.Id]));
                         },
                         children: "▶ Play",
                     }), createElement("button", {
                         className: clip.Loop ? "hw-btn sm active-steel" : "hw-btn sm",
                         onClick: (_arg_6) => {
-                            dispatch(new Msg(63, [track.Id, clip.Id]));
+                            dispatch(new Msg(80, [track.Id, clip.Id]));
                         },
                         children: clip.Loop ? "Loop: ON" : "Loop: OFF",
                     }), createElement("button", {
                         className: "hw-btn sm",
                         onClick: (_arg_7) => {
-                            dispatch(new Msg(64, [track.Id, clip.Id]));
+                            dispatch(new Msg(81, [track.Id, clip.Id]));
                         },
                         children: "×",
                     })], ["children", reactApi.Children.toArray(Array.from(elems_5))])])))], ["children", reactApi.Children.toArray(Array.from(elems_6))])]))), createElement("div", createObj(ofArray([["className", "waveform-bars"], (elems_7 = toList(delay(() => collect((matchValue_1) => singleton_1(createElement("div", {

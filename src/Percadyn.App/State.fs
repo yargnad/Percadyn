@@ -14,6 +14,7 @@ module State =
         | SettingsModal of activeTab: string
         | ProjectJsonModal of draftJson: string * validationError: string option
         | UpdateModal
+        | ShortcutsModal
 
     type RecordSource =
         | RecordMasterBus
@@ -35,6 +36,13 @@ module State =
     type Model = {
         Project: ProjectDocument
         SelectedTrackId: string
+        SelectedGroupId: string option
+        // Undo / Redo History
+        UndoStack: ProjectDocument list
+        RedoStack: ProjectDocument list
+        LastUndoKey: string
+        LastUndoMs: float
+        // Transport & Editing
         IsPlaying: bool
         Direction: PlayDirection
         PlayheadStep: int
@@ -83,6 +91,10 @@ module State =
     }
 
     type Msg =
+        // Undo / Redo & DAW Shortcuts
+        | Undo
+        | Redo
+        | OpenShortcuts
         // Transport & time-symmetry
         | TogglePlay
         | PlayInDirection of PlayDirection
@@ -95,7 +107,7 @@ module State =
         | SetRootNote of PitchClass
         | SetScale of ScaleKind
         | ToggleMetronome
-        // Tracks & selection
+        // Tracks, Groups & selection
         | SelectTrack of string
         | AddPcaTrack
         | AddAudioTrack
@@ -103,8 +115,22 @@ module State =
         | DuplicateTrack of string
         | DeleteTrack of string
         | RenameTrack of string * string
-        // Video Synth controls
+        | AddGroup
+        | SelectGroup of string
+        | DeleteGroup of string
+        | ToggleGroupCollapsed of string
+        | ToggleGroupMute of string
+        | ToggleGroupSolo of string
+        | SetGroupVolume of string * float
+        | SetGroupAutoCrossfade of string * bool
+        | SetGroupCrossfadeBars of string * int
+        | SetGroupCrossfadeDuration of string * float
+        | RenameGroup of string * string
+        | AssignTrackGroup of trackId: string * groupId: string option
+        // Video Synth & Master Compositor / OBS Scene Switcher controls
         | UpdateVideoConfig of trackId: string * (VideoTrackConfig -> VideoTrackConfig)
+        | UpdateVideoMaster of (VideoMasterConfig -> VideoMasterConfig)
+        | SwitchVideoScene of trackId: string
         | ToggleVideoRecording
         // PCA Canvas interactions
         | PaintCell of trackId: string * x: int * y: int * isToggle: bool
@@ -204,16 +230,29 @@ module State =
         | CloseModal
         | ClearToast
 
-    // Mutable ref for the latest model snapshot so the 22ms lookahead audio timer can inspect
-    // grids/mixer synchronously without stale closure capture.
+    // Mutable ref for the latest model snapshot so the 22ms lookahead audio timer and global
+    // keyboard shortcuts can inspect grids/mixer synchronously without stale closure capture.
     let mutable private latestModelRef : Model option = None
     let mutable private dispatchRef : (Msg -> unit) option = None
 
     let private nowMs () : float =
         float (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
 
+    /// Record an immutable ProjectDocument snapshot on the Undo stack (capped at 60).
+    /// Coalesces continuous drags/edits with the same key within coalesceMs.
+    let private pushUndo (key: string) (coalesceMs: float) (model: Model) : Model =
+        let now = nowMs ()
+        if coalesceMs > 0.0 && model.LastUndoKey = key && (now - model.LastUndoMs) < coalesceMs && not model.UndoStack.IsEmpty then
+            { model with LastUndoMs = now; RedoStack = [] }
+        else
+            let nextStack = (model.Project :: model.UndoStack) |> List.truncate 60
+            { model with UndoStack = nextStack; RedoStack = []; LastUndoKey = key; LastUndoMs = now }
+
     let private updateTrack (trackId: string) (f: Track -> Track) (doc: ProjectDocument) : ProjectDocument =
         { doc with Tracks = doc.Tracks |> List.map (fun t -> if t.Id = trackId then f t else t) }
+
+    let private updateGroup (groupId: string) (f: TrackGroup -> TrackGroup) (doc: ProjectDocument) : ProjectDocument =
+        { doc with Groups = doc.Groups |> List.map (fun g -> if g.Id = groupId then f g else g) }
 
     let private updatePca (trackId: string) (f: PcaTrackConfig -> PcaTrackConfig) (doc: ProjectDocument) : ProjectDocument =
         updateTrack trackId (fun t ->
@@ -230,11 +269,23 @@ module State =
     let private updateFxList (trackIdOpt: string option) (f: PluginSlot list -> PluginSlot list) (doc: ProjectDocument) : ProjectDocument =
         match trackIdOpt with
         | None -> { doc with Master = { doc.Master with FxChain = f doc.Master.FxChain } }
+        | Some tid when tid.StartsWith("__group__:") ->
+            let gid = tid.Substring("__group__:".Length)
+            updateGroup gid (fun g -> { g with FxChain = f g.FxChain }) doc
         | Some tid -> updateTrack tid (fun t -> { t with FxChain = f t.FxChain }) doc
+
+    let private isTrackAudible (doc: ProjectDocument) (track: Track) : bool =
+        let anyTrackSolo = doc.Tracks |> List.exists (fun t -> t.Mixer.Solo)
+        let anyGroupSolo = doc.Groups |> List.exists (fun g -> g.Solo)
+        let grpOpt = track.GroupId |> Option.bind (fun gid -> doc.Groups |> List.tryFind (fun g -> g.Id = gid))
+        let groupMuted = grpOpt |> Option.map (fun g -> g.Mute) |> Option.defaultValue false
+        let groupSoloed = grpOpt |> Option.map (fun g -> g.Solo) |> Option.defaultValue false
+        let trackOk = not track.Mixer.Mute && (not anyTrackSolo || track.Mixer.Solo)
+        let groupOk = not groupMuted && (not anyGroupSolo || groupSoloed || track.Mixer.Solo)
+        trackOk && groupOk
 
     let private stepAllPcaTracks (direction: PlayDirection) (stepIndex: int) (audioTime: float) (model: Model) : ProjectDocument * TriggerFlash list =
         let doc = model.Project
-        let anySolo = doc.Tracks |> List.exists (fun t -> t.Mixer.Solo)
         let flashes = ResizeArray<TriggerFlash>()
         let now = nowMs ()
         let oscActive = model.NativeHost.IsSome && doc.Audio.Osc.Enabled
@@ -249,7 +300,7 @@ module State =
                 match track.Kind with
                 | AudioTrack _ | VideoTrack _ -> track
                 | PcaTrack (pca, inst) ->
-                    let audible = not track.Mixer.Mute && (not anySolo || track.Mixer.Solo)
+                    let audible = isTrackAudible doc track
                     let col = ((stepIndex % pca.Grid.Width) + pca.Grid.Width) % pca.Grid.Width
 
                     // Evolve the Margolus grid every N steps
@@ -297,12 +348,73 @@ module State =
 
         { doc with Tracks = nextTracks }, (flashes |> Seq.toList)
 
+    let private maybeAutoCycleVideoScene (stepIndex: int) (doc: ProjectDocument) : ProjectDocument =
+        if stepIndex = 0 then doc
+        else
+            let stepsPerBar = max 1 (doc.Transport.TimeSignature.Numerator * 4)
+            let cycleFrom (candidates: Track list) (transSec: float) =
+                match candidates with
+                | [] | [ _ ] -> doc
+                | _ ->
+                    let curId = doc.VideoMaster.ActiveSceneTrackId |> Option.defaultValue ""
+                    let nextTrack =
+                        match candidates |> List.tryFindIndex (fun t -> t.Id = curId) with
+                        | Some idx -> candidates.[(idx + 1) % candidates.Length]
+                        | None -> candidates.Head
+                    { doc with
+                        VideoMaster =
+                            { doc.VideoMaster with
+                                ActiveSceneTrackId = Some nextTrack.Id
+                                TransitionSec = transSec } }
+
+            // Priority 1: TrackGroup with AutoCrossfadeVideo = true and >=2 unmuted Video subtracks
+            let activeGroupOpt =
+                doc.Groups
+                |> List.tryFind (fun g ->
+                    if not g.AutoCrossfadeVideo || g.Mute then false
+                    else
+                        let vids =
+                            doc.Tracks
+                            |> List.filter (fun t ->
+                                t.GroupId = Some g.Id && not t.Mixer.Mute &&
+                                (match t.Kind with VideoTrack _ -> true | _ -> false))
+                        vids.Length >= 2)
+
+            match activeGroupOpt with
+            | Some grp ->
+                let period = max 1 grp.CrossfadeBars * stepsPerBar
+                if (abs stepIndex) % period = 0 then
+                    let vids =
+                        doc.Tracks
+                        |> List.filter (fun t ->
+                            t.GroupId = Some grp.Id && not t.Mixer.Mute &&
+                            (match t.Kind with VideoTrack _ -> true | _ -> false))
+                    cycleFrom vids grp.CrossfadeDurationSec
+                else doc
+            | None ->
+                // Priority 2: Project-wide VideoMaster AutoCycleEnabled
+                if doc.VideoMaster.AutoCycleEnabled then
+                    let period = max 1 doc.VideoMaster.AutoCycleBars * stepsPerBar
+                    if (abs stepIndex) % period = 0 then
+                        let vids =
+                            doc.Tracks
+                            |> List.filter (fun t ->
+                                not t.Mixer.Mute && (match t.Kind with VideoTrack _ -> true | _ -> false))
+                        cycleFrom vids doc.VideoMaster.TransitionSec
+                    else doc
+                else doc
+
     let init () : Model * Cmd<Msg> =
         let proj = Presets.defaultProject ()
         let firstTrackId = proj.Tracks |> List.tryHead |> Option.map (fun t -> t.Id) |> Option.defaultValue ""
         let model = {
             Project = proj
             SelectedTrackId = firstTrackId
+            SelectedGroupId = None
+            UndoStack = []
+            RedoStack = []
+            LastUndoKey = ""
+            LastUndoMs = 0.0
             IsPlaying = false
             Direction = Forward
             PlayheadStep = 0
@@ -372,6 +484,57 @@ module State =
 
     let update (msg: Msg) (model: Model) : Model * Cmd<Msg> =
         match msg with
+        | Undo ->
+            match model.UndoStack with
+            | [] -> { model with Toast = Some "Nothing to undo" }, Cmd.none
+            | prevDoc :: rest ->
+                let nextSel =
+                    if prevDoc.Tracks |> List.exists (fun t -> t.Id = model.SelectedTrackId) then model.SelectedTrackId
+                    else prevDoc.Tracks |> List.tryHead |> Option.map (fun t -> t.Id) |> Option.defaultValue ""
+                let nextGrp =
+                    model.SelectedGroupId
+                    |> Option.filter (fun gid -> prevDoc.Groups |> List.exists (fun g -> g.Id = gid))
+                AudioBridge.updateTransportParams prevDoc.Transport prevDoc.Audio.LookaheadMs model.Direction
+                let m =
+                    syncAndStore {
+                        model with
+                            Project = prevDoc
+                            SelectedTrackId = nextSel
+                            SelectedGroupId = nextGrp
+                            UndoStack = rest
+                            RedoStack = (model.Project :: model.RedoStack) |> List.truncate 60
+                            LastUndoKey = ""
+                            Toast = Some (sprintf "Undo (%d step%s left)" rest.Length (if rest.Length = 1 then "" else "s"))
+                    }
+                m, Cmd.none
+
+        | Redo ->
+            match model.RedoStack with
+            | [] -> { model with Toast = Some "Nothing to redo" }, Cmd.none
+            | nextDoc :: rest ->
+                let nextSel =
+                    if nextDoc.Tracks |> List.exists (fun t -> t.Id = model.SelectedTrackId) then model.SelectedTrackId
+                    else nextDoc.Tracks |> List.tryHead |> Option.map (fun t -> t.Id) |> Option.defaultValue ""
+                let nextGrp =
+                    model.SelectedGroupId
+                    |> Option.filter (fun gid -> nextDoc.Groups |> List.exists (fun g -> g.Id = gid))
+                AudioBridge.updateTransportParams nextDoc.Transport nextDoc.Audio.LookaheadMs model.Direction
+                let m =
+                    syncAndStore {
+                        model with
+                            Project = nextDoc
+                            SelectedTrackId = nextSel
+                            SelectedGroupId = nextGrp
+                            UndoStack = (model.Project :: model.UndoStack) |> List.truncate 60
+                            RedoStack = rest
+                            LastUndoKey = ""
+                            Toast = Some (sprintf "Redo (%d step%s remaining)" rest.Length (if rest.Length = 1 then "" else "s"))
+                    }
+                m, Cmd.none
+
+        | OpenShortcuts ->
+            { model with Modal = ShortcutsModal }, Cmd.none
+
         | TogglePlay ->
             if model.IsPlaying then
                 AudioBridge.stopTransport ()
@@ -405,7 +568,6 @@ module State =
             let nextStep = model.PlayheadStep + (match dir with Forward -> 1 | Reverse -> -1)
             let nextDoc, newFlashes =
                 let doc = model.Project
-                let anySolo = doc.Tracks |> List.exists (fun t -> t.Mixer.Solo)
                 let flashes = ResizeArray<TriggerFlash>()
                 let now = nowMs ()
                 let tracks =
@@ -415,7 +577,7 @@ module State =
                         | AudioTrack _ | VideoTrack _ -> t
                         | PcaTrack (pca, inst) ->
                             let res = Margolus.step dir pca.Rule pca.Grid
-                            let audible = not t.Mixer.Mute && (not anySolo || t.Mixer.Solo)
+                            let audible = isTrackAudible doc t
                             if audible then
                                 res.ChangedCoords
                                 |> List.truncate 5
@@ -448,7 +610,8 @@ module State =
             m, Cmd.none
 
         | ScheduledStep (stepIdx, audioTime) ->
-            let nextDoc, newFlashes = stepAllPcaTracks model.Direction stepIdx audioTime model
+            let steppedDoc, newFlashes = stepAllPcaTracks model.Direction stepIdx audioTime model
+            let nextDoc = maybeAutoCycleVideoScene stepIdx steppedDoc
             let now = nowMs ()
             let keptFlashes =
                 (newFlashes @ model.TriggerFlashes)
@@ -459,6 +622,7 @@ module State =
             m, Cmd.none
 
         | SetBpm bpm ->
+            let model = pushUndo "bpm" 500.0 model
             let clamped = max 20.0 (min 300.0 bpm)
             let tr = { model.Project.Transport with Bpm = clamped }
             AudioBridge.updateTransportParams tr model.Project.Audio.LookaheadMs model.Direction
@@ -467,6 +631,7 @@ module State =
             m, Cmd.none
 
         | SetSwing sw ->
+            let model = pushUndo "swing" 500.0 model
             let clamped = max 0.0 (min 0.75 sw)
             let tr = { model.Project.Transport with Swing = clamped }
             AudioBridge.updateTransportParams tr model.Project.Audio.LookaheadMs model.Direction
@@ -475,12 +640,14 @@ module State =
             m, Cmd.none
 
         | SetRootNote root ->
+            let model = pushUndo "root" 0.0 model
             let tr = { model.Project.Transport with RootNote = root }
             let m = { model with Project = { model.Project with Transport = tr } }
             latestModelRef <- Some m
             m, Cmd.none
 
         | SetScale scale ->
+            let model = pushUndo "scale" 0.0 model
             let tr = { model.Project.Transport with Scale = scale }
             let m = { model with Project = { model.Project with Transport = tr } }
             latestModelRef <- Some m
@@ -494,36 +661,151 @@ module State =
             m, Cmd.none
 
         | SelectTrack tid ->
-            { model with SelectedTrackId = tid; InspectorTargetMaster = false }, Cmd.none
+            { model with SelectedTrackId = tid; SelectedGroupId = None; InspectorTargetMaster = false }, Cmd.none
 
         | AddPcaTrack ->
-            let newTrack = Presets.createNewPcaTrack model.NextIdCounter
+            let model = pushUndo "add-pca" 0.0 model
+            let newTrack = { Presets.createNewPcaTrack model.NextIdCounter with GroupId = model.SelectedGroupId }
             let doc = { model.Project with Tracks = model.Project.Tracks @ [ newTrack ] }
-            let m = syncAndStore { model with Project = doc; SelectedTrackId = newTrack.Id; NextIdCounter = model.NextIdCounter + 1; InspectorTargetMaster = false }
+            let m = syncAndStore { model with Project = doc; SelectedTrackId = newTrack.Id; SelectedGroupId = None; NextIdCounter = model.NextIdCounter + 1; InspectorTargetMaster = false }
             m, Cmd.none
 
         | AddAudioTrack ->
-            let newTrack = Presets.createNewAudioTrack model.NextIdCounter
+            let model = pushUndo "add-audio" 0.0 model
+            let newTrack = { Presets.createNewAudioTrack model.NextIdCounter with GroupId = model.SelectedGroupId }
             let doc = { model.Project with Tracks = model.Project.Tracks @ [ newTrack ] }
-            let m = syncAndStore { model with Project = doc; SelectedTrackId = newTrack.Id; NextIdCounter = model.NextIdCounter + 1; InspectorTargetMaster = false }
+            let m = syncAndStore { model with Project = doc; SelectedTrackId = newTrack.Id; SelectedGroupId = None; NextIdCounter = model.NextIdCounter + 1; InspectorTargetMaster = false }
             m, Cmd.none
 
         | AddVideoTrack ->
-            let newTrack = Presets.createNewVideoTrack model.NextIdCounter
+            let model = pushUndo "add-video" 0.0 model
+            let targetGrp =
+                model.SelectedGroupId
+                |> Option.orElseWith (fun () ->
+                    model.Project.Groups |> List.tryFind (fun g -> g.Id = "group-visual-stage") |> Option.map (fun g -> g.Id))
+            let newTrack = Presets.createNewVideoTrack model.NextIdCounter targetGrp
             let doc = { model.Project with Tracks = model.Project.Tracks @ [ newTrack ] }
-            let m = syncAndStore { model with Project = doc; SelectedTrackId = newTrack.Id; NextIdCounter = model.NextIdCounter + 1; InspectorTargetMaster = false; Toast = Some ("Added Video Synth track: " + newTrack.Name) }
+            let m = syncAndStore { model with Project = doc; SelectedTrackId = newTrack.Id; SelectedGroupId = None; NextIdCounter = model.NextIdCounter + 1; InspectorTargetMaster = false; Toast = Some ("Added GPU Video Synth track: " + newTrack.Name) }
             m, Cmd.none
 
+        | AddGroup ->
+            let model = pushUndo "add-group" 0.0 model
+            let grp = Presets.createNewGroup model.NextIdCounter
+            let doc = { model.Project with Groups = model.Project.Groups @ [ grp ] }
+            let m = syncAndStore { model with Project = doc; SelectedGroupId = Some grp.Id; InspectorTargetMaster = false; NextIdCounter = model.NextIdCounter + 1; Toast = Some ("Created Group Bus: " + grp.Name) }
+            m, Cmd.none
+
+        | SelectGroup gid ->
+            { model with SelectedGroupId = Some gid; InspectorTargetMaster = false }, Cmd.none
+
+        | DeleteGroup gid ->
+            let model = pushUndo "del-group" 0.0 model
+            let nextGroups = model.Project.Groups |> List.filter (fun g -> g.Id <> gid)
+            let nextTracks =
+                model.Project.Tracks
+                |> List.map (fun t -> if t.GroupId = Some gid then { t with GroupId = None } else t)
+            let nextSelGrp = if model.SelectedGroupId = Some gid then None else model.SelectedGroupId
+            let m = syncAndStore { model with Project = { model.Project with Groups = nextGroups; Tracks = nextTracks }; SelectedGroupId = nextSelGrp; Toast = Some "Ungrouped bus folder (subtracks preserved)" }
+            m, Cmd.none
+
+        | ToggleGroupCollapsed gid ->
+            let doc = updateGroup gid (fun g -> { g with Collapsed = not g.Collapsed }) model.Project
+            let m = { model with Project = doc }
+            latestModelRef <- Some m
+            m, Cmd.none
+
+        | ToggleGroupMute gid ->
+            let model = pushUndo ("grp-mute-" + gid) 0.0 model
+            let doc = updateGroup gid (fun g -> { g with Mute = not g.Mute }) model.Project
+            syncAndStore { model with Project = doc }, Cmd.none
+
+        | ToggleGroupSolo gid ->
+            let model = pushUndo ("grp-solo-" + gid) 0.0 model
+            let doc = updateGroup gid (fun g -> { g with Solo = not g.Solo }) model.Project
+            syncAndStore { model with Project = doc }, Cmd.none
+
+        | SetGroupVolume (gid, db) ->
+            let model = pushUndo ("grp-vol-" + gid) 450.0 model
+            let doc = updateGroup gid (fun g -> { g with VolumeDb = max -60.0 (min 12.0 db) }) model.Project
+            syncAndStore { model with Project = doc }, Cmd.none
+
+        | SetGroupAutoCrossfade (gid, enabled) ->
+            let model = pushUndo ("grp-xf-" + gid) 0.0 model
+            let doc = updateGroup gid (fun g -> { g with AutoCrossfadeVideo = enabled }) model.Project
+            let firstVidInGroup =
+                doc.Tracks
+                |> List.tryFind (fun t -> t.GroupId = Some gid && (match t.Kind with VideoTrack _ -> true | _ -> false))
+                |> Option.map (fun t -> t.Id)
+            let doc2 =
+                if enabled then
+                    { doc with
+                        VideoMaster =
+                            { doc.VideoMaster with
+                                CompositeAll = false
+                                ActiveSceneTrackId = firstVidInGroup |> Option.orElse doc.VideoMaster.ActiveSceneTrackId } }
+                else doc
+            let m = { model with Project = doc2; Toast = Some (if enabled then "Group Auto-Crossfade Video ON (bar-synced OBS transitions)" else "Group Auto-Crossfade Video OFF") }
+            latestModelRef <- Some m
+            m, Cmd.none
+
+        | SetGroupCrossfadeBars (gid, bars) ->
+            let model = pushUndo ("grp-bars-" + gid) 0.0 model
+            let doc = updateGroup gid (fun g -> { g with CrossfadeBars = max 1 (min 32 bars) }) model.Project
+            let m = { model with Project = doc }
+            latestModelRef <- Some m
+            m, Cmd.none
+
+        | SetGroupCrossfadeDuration (gid, sec) ->
+            let model = pushUndo ("grp-dur-" + gid) 450.0 model
+            let clamped = max 0.15 (min 8.0 sec)
+            let doc = updateGroup gid (fun g -> { g with CrossfadeDurationSec = clamped }) model.Project
+            let doc2 = { doc with VideoMaster = { doc.VideoMaster with TransitionSec = clamped } }
+            let m = { model with Project = doc2 }
+            latestModelRef <- Some m
+            m, Cmd.none
+
+        | RenameGroup (gid, name) ->
+            let doc = updateGroup gid (fun g -> { g with Name = name }) model.Project
+            let m = { model with Project = doc }
+            latestModelRef <- Some m
+            m, Cmd.none
+
+        | AssignTrackGroup (tid, gidOpt) ->
+            let model = pushUndo ("assign-grp-" + tid) 0.0 model
+            let doc = updateTrack tid (fun t -> { t with GroupId = gidOpt }) model.Project
+            syncAndStore { model with Project = doc }, Cmd.none
+
         | UpdateVideoConfig (tid, f) ->
+            let model = pushUndo ("vid-cfg-" + tid) 450.0 model
             let doc = updateVideo tid f model.Project
             let m = { model with Project = doc }
+            latestModelRef <- Some m
+            m, Cmd.none
+
+        | UpdateVideoMaster f ->
+            let model = pushUndo "vid-master" 450.0 model
+            let doc = { model.Project with VideoMaster = f model.Project.VideoMaster }
+            let m = { model with Project = doc }
+            latestModelRef <- Some m
+            m, Cmd.none
+
+        | SwitchVideoScene tid ->
+            let model = pushUndo "vid-scene" 0.0 model
+            let nextVm = { model.Project.VideoMaster with CompositeAll = false; ActiveSceneTrackId = Some tid }
+            let trackName =
+                model.Project.Tracks
+                |> List.tryFind (fun t -> t.Id = tid)
+                |> Option.map (fun t -> t.Name)
+                |> Option.defaultValue tid
+            let doc = { model.Project with VideoMaster = nextVm }
+            let m = { model with Project = doc; Toast = Some ("Scene Crossfade → " + trackName) }
             latestModelRef <- Some m
             m, Cmd.none
 
         | ToggleVideoRecording ->
             if model.IsRecordingVideo then
                 let _ = AudioBridge.stopVideoRecording ()
-                { model with IsRecordingVideo = false; Toast = Some "Saved Video Synth capture (.webm)" }, Cmd.none
+                { model with IsRecordingVideo = false; Toast = Some "Saved GPU Video Synth capture" }, Cmd.none
             else
                 let ok, info = AudioBridge.startVideoRecording ()
                 { model with IsRecordingVideo = ok; Toast = Some info }, Cmd.none
@@ -532,15 +814,17 @@ module State =
             match model.Project.Tracks |> List.tryFind (fun t -> t.Id = tid) with
             | None -> model, Cmd.none
             | Some src ->
+                let model = pushUndo "dup-track" 0.0 model
                 let copy = { src with Id = sprintf "%s-copy-%d" src.Id model.NextIdCounter; Name = src.Name + " II" }
                 let doc = { model.Project with Tracks = model.Project.Tracks @ [ copy ] }
-                let m = syncAndStore { model with Project = doc; SelectedTrackId = copy.Id; NextIdCounter = model.NextIdCounter + 1 }
+                let m = syncAndStore { model with Project = doc; SelectedTrackId = copy.Id; SelectedGroupId = None; NextIdCounter = model.NextIdCounter + 1 }
                 m, Cmd.none
 
         | DeleteTrack tid ->
             if model.Project.Tracks.Length <= 1 then
                 { model with Toast = Some "At least one track is required." }, Cmd.none
             else
+                let model = pushUndo "del-track" 0.0 model
                 let remaining = model.Project.Tracks |> List.filter (fun t -> t.Id <> tid)
                 let nextSel = if model.SelectedTrackId = tid then remaining.Head.Id else model.SelectedTrackId
                 let m = syncAndStore { model with Project = { model.Project with Tracks = remaining }; SelectedTrackId = nextSel }
@@ -551,6 +835,7 @@ module State =
             { model with Project = doc }, Cmd.none
 
         | PaintCell (tid, x, y, isToggle) ->
+            let model = pushUndo ("paint-" + tid) (if isToggle then 0.0 else 400.0) model
             AudioBridge.ensureContext model.Project.Audio.SampleRate
             AudioBridge.syncMixer model.Project
             let mutable auditionEvent : (InstrumentConfig * int * int * int) option = None
@@ -597,6 +882,7 @@ module State =
             m, Cmd.none
 
         | EraseCell (tid, x, y) ->
+            let model = pushUndo ("erase-" + tid) 400.0 model
             let doc =
                 updatePca tid (fun pca ->
                     let g = Margolus.setCell pca.Grid x y Silent
@@ -640,30 +926,35 @@ module State =
                 ActiveBrush = StampEuclidean (beats, steps, rot) }, Cmd.none
 
         | SetTrackRule (tid, rule) ->
+            let model = pushUndo ("rule-" + tid) 0.0 model
             let doc = updatePca tid (fun p -> { p with Rule = rule }) model.Project
             let m = { model with Project = doc }
             latestModelRef <- Some m
             m, Cmd.none
 
         | SetTrackTriggerMode (tid, tm) ->
+            let model = pushUndo ("trig-" + tid) 0.0 model
             let doc = updatePca tid (fun p -> { p with TriggerMode = tm }) model.Project
             let m = { model with Project = doc }
             latestModelRef <- Some m
             m, Cmd.none
 
         | SetTrackOctave (tid, oct) ->
+            let model = pushUndo ("oct-" + tid) 0.0 model
             let doc = updatePca tid (fun p -> { p with BaseOctave = max 1 (min 6 oct) }) model.Project
             let m = { model with Project = doc }
             latestModelRef <- Some m
             m, Cmd.none
 
         | SetTrackEvolveEvery (tid, n) ->
+            let model = pushUndo ("ev-" + tid) 0.0 model
             let doc = updatePca tid (fun p -> { p with EvolveEvery = max 1 (min 32 n) }) model.Project
             let m = { model with Project = doc }
             latestModelRef <- Some m
             m, Cmd.none
 
         | ClearTrackGrid tid ->
+            let model = pushUndo ("clear-" + tid) 0.0 model
             let doc =
                 updatePca tid (fun p ->
                     let empty = Margolus.createEmpty p.Grid.Width p.Grid.Height
@@ -673,6 +964,7 @@ module State =
             m, Cmd.none
 
         | RandomizeTrackGrid tid ->
+            let model = pushUndo ("rand-" + tid) 0.0 model
             let rng = Random()
             let doc =
                 updatePca tid (fun p ->
@@ -690,6 +982,7 @@ module State =
             m, Cmd.none
 
         | SaveTrackSeed tid ->
+            let model = pushUndo ("seed-" + tid) 0.0 model
             let doc =
                 updatePca tid (fun p ->
                     let g0 = { p.Grid with Generation = 0 }
@@ -701,18 +994,22 @@ module State =
         | TogglePhaseOverlay -> { model with ShowPhaseOverlay = not model.ShowPhaseOverlay }, Cmd.none
 
         | SetTrackVolume (tid, db) ->
+            let model = pushUndo ("vol-" + tid) 450.0 model
             let doc = updateTrack tid (fun t -> { t with Mixer = { t.Mixer with VolumeDb = max -60.0 (min 12.0 db) } }) model.Project
             syncAndStore { model with Project = doc }, Cmd.none
 
         | SetTrackPan (tid, pan) ->
+            let model = pushUndo ("pan-" + tid) 450.0 model
             let doc = updateTrack tid (fun t -> { t with Mixer = { t.Mixer with Pan = max -1.0 (min 1.0 pan) } }) model.Project
             syncAndStore { model with Project = doc }, Cmd.none
 
         | ToggleTrackMute tid ->
+            let model = pushUndo ("mute-" + tid) 0.0 model
             let doc = updateTrack tid (fun t -> { t with Mixer = { t.Mixer with Mute = not t.Mixer.Mute } }) model.Project
             syncAndStore { model with Project = doc }, Cmd.none
 
         | ToggleTrackSolo tid ->
+            let model = pushUndo ("solo-" + tid) 0.0 model
             let doc = updateTrack tid (fun t -> { t with Mixer = { t.Mixer with Solo = not t.Mixer.Solo } }) model.Project
             syncAndStore { model with Project = doc }, Cmd.none
 
@@ -725,30 +1022,37 @@ module State =
             syncAndStore { model with Project = doc }, Cmd.none
 
         | SetTrackSendReverb (tid, v) ->
+            let model = pushUndo ("srev-" + tid) 450.0 model
             let doc = updateTrack tid (fun t -> { t with Mixer = { t.Mixer with SendReverb = max 0.0 (min 1.0 v) } }) model.Project
             syncAndStore { model with Project = doc }, Cmd.none
 
         | SetTrackSendDelay (tid, v) ->
+            let model = pushUndo ("sdel-" + tid) 450.0 model
             let doc = updateTrack tid (fun t -> { t with Mixer = { t.Mixer with SendDelay = max 0.0 (min 1.0 v) } }) model.Project
             syncAndStore { model with Project = doc }, Cmd.none
 
         | SetMasterVolume db ->
+            let model = pushUndo "master-vol" 450.0 model
             let doc = { model.Project with Master = { model.Project.Master with VolumeDb = max -60.0 (min 6.0 db) } }
             syncAndStore { model with Project = doc }, Cmd.none
 
         | ToggleMasterLimiter ->
+            let model = pushUndo "master-lim" 0.0 model
             let doc = { model.Project with Master = { model.Project.Master with LimiterEnabled = not model.Project.Master.LimiterEnabled } }
             syncAndStore { model with Project = doc }, Cmd.none
 
         | SetMasterCeiling db ->
+            let model = pushUndo "master-ceil" 450.0 model
             let doc = { model.Project with Master = { model.Project.Master with LimiterCeilingDb = max -12.0 (min 0.0 db) } }
             syncAndStore { model with Project = doc }, Cmd.none
 
         | SetAuxReverbDecay d ->
+            let model = pushUndo "aux-rev" 450.0 model
             let doc = { model.Project with Master = { model.Project.Master with AuxReverbDecay = max 0.2 (min 8.0 d) } }
             syncAndStore { model with Project = doc }, Cmd.none
 
         | SetAuxDelayDivision divStr ->
+            let model = pushUndo "aux-del" 0.0 model
             let doc = { model.Project with Master = { model.Project.Master with AuxDelayDivision = divStr } }
             syncAndStore { model with Project = doc }, Cmd.none
 
@@ -756,6 +1060,7 @@ module State =
             { model with ActiveMobileTab = tab }, Cmd.none
 
         | SetInstrumentParam (tid, pid, value) ->
+            let model = pushUndo ("inst-" + tid + "-" + pid) 450.0 model
             let doc =
                 updateTrack tid (fun t ->
                     match t.Kind with
@@ -785,16 +1090,19 @@ module State =
             { model with Project = doc }, Cmd.none
 
         | ToggleFxEnabled (tidOpt, fxId) ->
+            let model = pushUndo ("fx-en-" + fxId) 0.0 model
             let doc =
                 updateFxList tidOpt (List.map (fun fx -> if fx.Id = fxId then { fx with Enabled = not fx.Enabled } else fx)) model.Project
             syncAndStore { model with Project = doc }, Cmd.none
 
         | SetFxMix (tidOpt, fxId, mix) ->
+            let model = pushUndo ("fx-mix-" + fxId) 450.0 model
             let doc =
                 updateFxList tidOpt (List.map (fun fx -> if fx.Id = fxId then { fx with Mix = max 0.0 (min 1.0 mix) } else fx)) model.Project
             syncAndStore { model with Project = doc }, Cmd.none
 
         | SetFxParam (tidOpt, fxId, pid, value) ->
+            let model = pushUndo ("fx-p-" + fxId + "-" + pid) 450.0 model
             let doc =
                 updateFxList tidOpt (List.map (fun fx ->
                     if fx.Id = fxId then
@@ -805,6 +1113,7 @@ module State =
             syncAndStore { model with Project = doc }, Cmd.none
 
         | MoveFxSlot (tidOpt, fxId, delta) ->
+            let model = pushUndo ("fx-mv-" + fxId) 0.0 model
             let move (list: PluginSlot list) =
                 let arr = List.toArray list
                 match arr |> Array.tryFindIndex (fun (f: PluginSlot) -> f.Id = fxId) with
@@ -820,10 +1129,12 @@ module State =
             syncAndStore { model with Project = doc }, Cmd.none
 
         | RemoveFxSlot (tidOpt, fxId) ->
+            let model = pushUndo ("fx-rm-" + fxId) 0.0 model
             let doc = updateFxList tidOpt (List.filter (fun fx -> fx.Id <> fxId)) model.Project
             syncAndStore { model with Project = doc }, Cmd.none
 
         | InstallPlugin (tidOpt, forInstrument, desc) ->
+            let model = pushUndo "install-plugin" 0.0 model
             let slotId = sprintf "slot-%d" model.NextIdCounter
             let doc =
                 if forInstrument then
@@ -857,7 +1168,8 @@ module State =
             m, Cmd.none
 
         | ToggleMixer -> { model with ShowMixer = not model.ShowMixer }, Cmd.none
-        | SetInspectorMaster v -> { model with InspectorTargetMaster = v }, Cmd.none
+        | SetInspectorMaster v ->
+            { model with InspectorTargetMaster = v; SelectedGroupId = if v then None else model.SelectedGroupId }, Cmd.none
 
         | SetRecordSource src -> { model with RecordSource = src; RecordError = None }, Cmd.none
 
@@ -1225,8 +1537,9 @@ module State =
                 | Error err ->
                     { model with Modal = ProjectJsonModal (draft, Some err) }, Cmd.none
                 | Ok doc ->
+                    let model = pushUndo "json-apply" 0.0 model
                     let firstId = doc.Tracks |> List.tryHead |> Option.map (fun t -> t.Id) |> Option.defaultValue ""
-                    let m = syncAndStore { model with Project = doc; SelectedTrackId = firstId; Modal = NoModal; Toast = Some ("Loaded project: " + doc.Meta.Title) }
+                    let m = syncAndStore { model with Project = doc; SelectedTrackId = firstId; SelectedGroupId = None; Modal = NoModal; Toast = Some ("Loaded project: " + doc.Meta.Title) }
                     m, Cmd.none
             | _ -> model, Cmd.none
 
@@ -1241,8 +1554,9 @@ module State =
             | Error err ->
                 { model with Toast = Some ("Import error: " + err) }, Cmd.none
             | Ok doc ->
+                let model = pushUndo "json-import" 0.0 model
                 let firstId = doc.Tracks |> List.tryHead |> Option.map (fun t -> t.Id) |> Option.defaultValue ""
-                let m = syncAndStore { model with Project = doc; SelectedTrackId = firstId; Modal = NoModal; Toast = Some ("Imported project: " + doc.Meta.Title) }
+                let m = syncAndStore { model with Project = doc; SelectedTrackId = firstId; SelectedGroupId = None; Modal = NoModal; Toast = Some ("Imported project: " + doc.Meta.Title) }
                 m, Cmd.none
 
         | CheckForUpdates ->
@@ -1304,7 +1618,7 @@ module State =
         | CloseModal -> { model with Modal = NoModal }, Cmd.none
         | ClearToast -> { model with Toast = None }, Cmd.none
 
-    /// Elmish subscriptions: 20Hz peak metering + 7Hz inbound UDP OSC 1.0 polling.
+    /// Elmish subscriptions: 20Hz peak metering, 7Hz inbound UDP OSC 1.0 polling, and DAW keyboard shortcuts.
     let subscribe (_model: Model) : Sub<Msg> =
         let meterSub (dispatch: Msg -> unit) =
             dispatchRef <- Some dispatch
@@ -1342,7 +1656,107 @@ module State =
             { new IDisposable with
                 member _.Dispose() = Browser.Dom.window.clearInterval timerId }
 
+        let keysSub (dispatch: Msg -> unit) =
+            let onKeyDown (rawEv: Browser.Types.Event) =
+                let ev = rawEv :?> Browser.Types.KeyboardEvent
+                let key = ev.key
+                if key = "Escape" then
+                    match latestModelRef with
+                    | Some m when m.Modal <> NoModal ->
+                        ev.preventDefault()
+                        dispatch CloseModal
+                    | _ -> ()
+                else
+                    // Ignore typing while focus is inside an input, textarea, or select
+                    let isEditingText =
+                        if isNull ev.target then false
+                        else
+                            let el = ev.target :?> Browser.Types.HTMLElement
+                            let tag = if isNull el.tagName then "" else el.tagName.ToUpperInvariant()
+                            tag = "INPUT" || tag = "TEXTAREA" || tag = "SELECT" || el.isContentEditable
+
+                    if not isEditingText then
+                        let modKey = ev.ctrlKey || ev.metaKey
+                        match latestModelRef with
+                        | None -> ()
+                        | Some m ->
+                            if modKey then
+                                match key.ToLowerInvariant() with
+                                | "z" when ev.shiftKey ->
+                                    ev.preventDefault()
+                                    dispatch Redo
+                                | "z" ->
+                                    ev.preventDefault()
+                                    dispatch Undo
+                                | "y" ->
+                                    ev.preventDefault()
+                                    dispatch Redo
+                                | "s" ->
+                                    ev.preventDefault()
+                                    dispatch DownloadProjectJson
+                                | _ -> ()
+                            elif m.Modal = NoModal && not ev.altKey then
+                                match key with
+                                | " " ->
+                                    ev.preventDefault()
+                                    if ev.shiftKey then
+                                        if m.IsPlaying && m.Direction = Reverse then dispatch TogglePlay
+                                        else dispatch (PlayInDirection Reverse)
+                                    else
+                                        dispatch TogglePlay
+                                | "0" | "Home" | "Enter" ->
+                                    ev.preventDefault()
+                                    dispatch ResetToSeeds
+                                | "r" | "R" ->
+                                    ev.preventDefault()
+                                    dispatch ToggleRecording
+                                | "c" | "C" ->
+                                    ev.preventDefault()
+                                    dispatch ToggleMetronome
+                                | "," | "ArrowLeft" ->
+                                    ev.preventDefault()
+                                    dispatch (ManualStep Reverse)
+                                | "." | "ArrowRight" ->
+                                    ev.preventDefault()
+                                    dispatch (ManualStep Forward)
+                                | "m" | "M" ->
+                                    ev.preventDefault()
+                                    match m.SelectedGroupId with
+                                    | Some gid -> dispatch (ToggleGroupMute gid)
+                                    | None when m.SelectedTrackId <> "" -> dispatch (ToggleTrackMute m.SelectedTrackId)
+                                    | _ -> ()
+                                | "s" | "S" ->
+                                    ev.preventDefault()
+                                    match m.SelectedGroupId with
+                                    | Some gid -> dispatch (ToggleGroupSolo gid)
+                                    | None when m.SelectedTrackId <> "" -> dispatch (ToggleTrackSolo m.SelectedTrackId)
+                                    | _ -> ()
+                                | "b" | "B" ->
+                                    ev.preventDefault()
+                                    dispatch (SetBrush (PaintNote m.BrushVelocity))
+                                | "w" | "W" ->
+                                    ev.preventDefault()
+                                    dispatch (SetBrush PaintWall)
+                                | "e" | "E" ->
+                                    ev.preventDefault()
+                                    dispatch (SetBrush Erase)
+                                | "?" ->
+                                    ev.preventDefault()
+                                    dispatch OpenShortcuts
+                                | k when k.Length = 1 && k.[0] >= '1' && k.[0] <= '9' ->
+                                    let idx = int k.[0] - int '1'
+                                    if idx >= 0 && idx < m.Project.Tracks.Length then
+                                        ev.preventDefault()
+                                        dispatch (SelectTrack m.Project.Tracks.[idx].Id)
+                                | _ -> ()
+
+            Browser.Dom.window.addEventListener("keydown", onKeyDown)
+            { new IDisposable with
+                member _.Dispose() = Browser.Dom.window.removeEventListener("keydown", onKeyDown) }
+
         [
             [ "meters" ], meterSub
             [ "osc" ], oscSub
+            [ "keys" ], keysSub
         ]
+

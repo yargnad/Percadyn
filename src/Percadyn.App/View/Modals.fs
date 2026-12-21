@@ -42,7 +42,15 @@ module Modals =
                                 Html.div [
                                     prop.style [ style.display.flex; style.alignItems.center; style.gap 10 ]
                                     prop.children [
-                                        Html.h2 [ prop.className "modal-title"; prop.text (if forInstrument then "Instrument Plugin Browser" else "FX & Plugin Rack Browser") ]
+                                        Html.h2 [
+                                            prop.className "modal-title"
+                                            prop.text (
+                                                if forInstrument then "Instrument Plugin Browser"
+                                                elif targetTrackId.StartsWith("__group__:") then "Group Bus Shared FX Browser"
+                                                elif targetTrackId = "__master__" then "Master Bus FX Browser"
+                                                else "FX & Plugin Rack Browser"
+                                            )
+                                        ]
                                         Html.span [
                                             prop.className (if model.NativeHost.IsSome then "format-tag vst3" else "format-tag")
                                             prop.text (match model.NativeHost with Some h -> sprintf "NATIVE HOST · %s" h.Platform | None -> "WEB AUDIO + WAM2 MODE")
@@ -874,6 +882,90 @@ module Modals =
             ]
         ]
 
+    let private shortcutsModal (dispatch: Msg -> unit) =
+        let row (keys: string) (desc: string) =
+            Html.div [
+                prop.className "shortcut-row"
+                prop.children [
+                    Html.kbd [ prop.className "shortcut-kbd"; prop.text keys ]
+                    Html.span [ prop.className "shortcut-desc"; prop.text desc ]
+                ]
+            ]
+
+        Html.div [
+            prop.className "modal-backdrop"
+            prop.onClick (fun _ -> dispatch CloseModal)
+            prop.children [
+                Html.div [
+                    prop.id "modal-shortcuts"
+                    prop.className "modal-card"
+                    prop.style [ style.maxWidth 680 ]
+                    prop.onClick (fun ev -> ev.stopPropagation())
+                    prop.children [
+                        Html.div [
+                            prop.className "modal-header"
+                            prop.children [
+                                Html.div [
+                                    prop.style [ style.display.flex; style.alignItems.center; style.gap 10 ]
+                                    prop.children [
+                                        Html.h2 [ prop.className "modal-title"; prop.text "DAW Keyboard Shortcuts" ]
+                                        Html.span [ prop.className "format-tag vst3"; prop.text "GLOBAL KEYS" ]
+                                    ]
+                                ]
+                                Html.button [ prop.className "hw-btn sm"; prop.onClick (fun _ -> dispatch CloseModal); prop.text "× Close" ]
+                            ]
+                        ]
+                        Html.div [
+                            prop.className "modal-body"
+                            prop.children [
+                                Html.div [
+                                    prop.className "shortcuts-grid"
+                                    prop.children [
+                                        Html.div [
+                                            prop.className "rack-module"
+                                            prop.children [
+                                                Html.div [ prop.className "rack-module-header"; prop.children [ Html.span [ prop.className "rack-module-title"; prop.text "Transport & Time-Symmetry" ] ] ]
+                                                Html.div [
+                                                    prop.className "rack-module-body"
+                                                    prop.children [
+                                                        row "Space" "Play / Stop"
+                                                        row "Shift + Space" "Play Reverse (Exact Inverse)"
+                                                        row "0 / Home / Enter" "Return to Zero (Restore Seed Gen 0)"
+                                                        row "R" "Start / Stop Audio Recording"
+                                                        row "C" "Toggle Metronome Click"
+                                                        row ", / ←" "Manual Step -1 Generation"
+                                                        row ". / →" "Manual Step +1 Generation"
+                                                    ]
+                                                ]
+                                            ]
+                                        ]
+                                        Html.div [
+                                            prop.className "rack-module"
+                                            prop.children [
+                                                Html.div [ prop.className "rack-module-header"; prop.children [ Html.span [ prop.className "rack-module-title"; prop.text "Editing, Undo & Tracks" ] ] ]
+                                                Html.div [
+                                                    prop.className "rack-module-body"
+                                                    prop.children [
+                                                        row "Ctrl / Cmd + Z" "Undo (up to 60 steps)"
+                                                        row "Ctrl / Cmd + Shift + Z / Y" "Redo"
+                                                        row "Ctrl / Cmd + S" "Export .percadyn.json"
+                                                        row "M / S" "Mute / Solo Selected Track or Group"
+                                                        row "B / W / E" "Note Brush / Wall Brush / Eraser"
+                                                        row "1 – 9" "Select Track 1 through 9"
+                                                        row "? / Esc" "Open Shortcuts / Close Modal"
+                                                    ]
+                                                ]
+                                            ]
+                                        ]
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+
     let render (model: Model) (dispatch: Msg -> unit) =
         match model.Modal with
         | NoModal -> Html.none
@@ -881,3 +973,5 @@ module Modals =
         | SettingsModal tab -> settingsModal model tab dispatch
         | ProjectJsonModal (draft, err) -> projectJsonModal draft err dispatch
         | UpdateModal -> updateModal model dispatch
+        | ShortcutsModal -> shortcutsModal dispatch
+

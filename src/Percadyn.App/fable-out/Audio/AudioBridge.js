@@ -31,26 +31,35 @@ function paramsToJsObj(p) {
 }
 
 export function syncMixer(doc) {
+    const encodeFxArr = (chain) => toArray(map((fx) => ({
+        id: fx.Id,
+        pluginId: fx.PluginId,
+        format: formatToString(fx.Format),
+        enabled: fx.Enabled,
+        mix: fx.Mix,
+        params: paramsToJsObj(fx.Params),
+    }), chain));
     const payload = {
         masterVolumeDb: doc.Master.VolumeDb,
         limiterEnabled: doc.Master.LimiterEnabled,
         limiterCeilingDb: doc.Master.LimiterCeilingDb,
+        groups: toArray(map((g) => ({
+            id: g.Id,
+            volumeDb: g.VolumeDb,
+            mute: g.Mute,
+            solo: g.Solo,
+            fxChain: encodeFxArr(g.FxChain),
+        }), doc.Groups)),
         tracks: toArray(map((t) => ({
             id: t.Id,
+            groupId: defaultArg(t.GroupId, ""),
             volumeDb: t.Mixer.VolumeDb,
             pan: t.Mixer.Pan,
             mute: t.Mixer.Mute,
             solo: t.Mixer.Solo,
             sendReverb: t.Mixer.SendReverb,
             sendDelay: t.Mixer.SendDelay,
-            fxChain: toArray(map((fx) => ({
-                id: fx.Id,
-                pluginId: fx.PluginId,
-                format: formatToString(fx.Format),
-                enabled: fx.Enabled,
-                mix: fx.Mix,
-                params: paramsToJsObj(fx.Params),
-            }), t.FxChain)),
+            fxChain: encodeFxArr(t.FxChain),
         }), doc.Tracks)),
     };
     audioEngine.syncMixerState(payload);
@@ -153,5 +162,15 @@ export function startVideoRecording() {
 
 export function stopVideoRecording() {
     return videoSynth.stopRecording();
+}
+
+export function getVideoRendererBadge() {
+    const res = videoSynth.getRendererBadge();
+    if (res == null) {
+        return "GPU WebGL2";
+    }
+    else {
+        return toString(res);
+    }
 }
 

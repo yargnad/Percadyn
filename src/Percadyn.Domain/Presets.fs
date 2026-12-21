@@ -3,7 +3,7 @@ namespace Percadyn.Domain
 /// Curated built-in plugins, WAM2 open-source module definitions, starter presets, and track factories.
 module Presets =
 
-    let appVersion = "1.2.2"
+    let appVersion = "1.3.0"
     let githubRepo = "yargnad/Percadyn"
 
     let defaultOsc : OscSettings = {
@@ -15,12 +15,34 @@ module Presets =
         SendClock = true
     }
 
+    let defaultVideoMaster : VideoMasterConfig = {
+        CompositeAll = true
+        Crossfader = 0.35
+        ActiveSceneTrackId = Some "track-video-synth"
+        AutoCycleEnabled = false
+        AutoCycleBars = 4
+        TransitionSec = 1.6
+        MasterBloom = 0.45
+        MasterScanlines = 0.18
+    }
+
     let allVideoEngines : VideoSynthEngine list = [
         ReactionLattice
         KaleidoScope
         OscilloLissajous
         SpectralTerrain
         CyberFeedback
+        RaymarchOrb
+        PlasmaFluid
+    ]
+
+    let allBlendModes : VideoBlendMode list = [
+        BlendNormal
+        BlendScreen
+        BlendAdd
+        BlendMultiply
+        BlendDifference
+        BlendOverlay
     ]
 
     let videoEngineName = function
@@ -29,13 +51,17 @@ module Presets =
         | OscilloLissajous -> "Oscillo Lissajous"
         | SpectralTerrain -> "Spectral Terrain"
         | CyberFeedback -> "Cyber Feedback"
+        | RaymarchOrb -> "Raymarch Orb 3D"
+        | PlasmaFluid -> "Plasma Fluid"
 
     let videoEngineDescription = function
-        | ReactionLattice -> "Margolus collision ripples & glowing cellular wave interference"
-        | KaleidoScope -> "Polar N-fold audio-reactive symmetry mandala coupled to PCA lattice"
-        | OscilloLissajous -> "Phosphor CRT vector Lissajous & live stereo waveform oscilloscope"
-        | SpectralTerrain -> "Perspective 3D audio-reactive wireframe terrain with PCA beacons"
-        | CyberFeedback -> "LZX-style recursive analog video-feedback tunnel & hue warp"
+        | ReactionLattice -> "GPU cellular wave interference driven directly by Margolus PCA texture"
+        | KaleidoScope -> "GPU N-fold polar kaleidoscope with audio-reactive prismatic bands"
+        | OscilloLissajous -> "GPU SDF phosphor CRT Lissajous & live stereo waveform scope"
+        | SpectralTerrain -> "GPU 3D perspective FFT wireframe terrain with PCA horizon beacons"
+        | CyberFeedback -> "GPU ping-pong FBO recursive analog zoom/rotate feedback tunnel"
+        | RaymarchOrb -> "Real-time GPU 3D raymarched audio-reactive metaball & gyroid sculpture"
+        | PlasmaFluid -> "GPU domain-warped fBM plasma & fluid currents perturbed by PCA cells"
 
     let parseSemver (raw: string) : int * int * int =
         let cleaned = raw.Trim().TrimStart('v', 'V')
@@ -350,11 +376,27 @@ module Presets =
                 MetronomeEnabled = false
                 CountInBars = 1
             }
+            Groups = [
+                {
+                    Id = "group-visual-stage"
+                    Name = "Visual Stage"
+                    Color = "#C8A86B"
+                    Collapsed = false
+                    VolumeDb = 0.0
+                    Mute = false
+                    Solo = false
+                    FxChain = []
+                    AutoCrossfadeVideo = false
+                    CrossfadeBars = 4
+                    CrossfadeDurationSec = 1.6
+                }
+            ]
             Tracks = [
                 {
                     Id = "track-fm-bells"
                     Name = "Harmonic Lattice"
                     Color = "#E89B3C"
+                    GroupId = None
                     Mixer = {
                         VolumeDb = -3.5; Pan = -0.15; Mute = false; Solo = false
                         RecordArm = false; MonitorInput = false; SendReverb = 0.38; SendDelay = 0.28
@@ -400,6 +442,7 @@ module Presets =
                     Id = "track-analog-bass"
                     Name = "Sub Orbit"
                     Color = "#6BA3C7"
+                    GroupId = None
                     Mixer = {
                         VolumeDb = -2.0; Pan = 0.0; Mute = false; Solo = false
                         RecordArm = false; MonitorInput = false; SendReverb = 0.08; SendDelay = 0.05
@@ -439,6 +482,7 @@ module Presets =
                     Id = "track-kinetic-perc"
                     Name = "Kinetic Kit"
                     Color = "#5BB98C"
+                    GroupId = None
                     Mixer = {
                         VolumeDb = -1.5; Pan = 0.1; Mute = false; Solo = false
                         RecordArm = false; MonitorInput = false; SendReverb = 0.18; SendDelay = 0.14
@@ -475,6 +519,7 @@ module Presets =
                     Id = "track-audio-rec"
                     Name = "Live Overdub"
                     Color = "#D9534F"
+                    GroupId = None
                     Mixer = {
                         VolumeDb = 0.0; Pan = 0.0; Mute = false; Solo = false
                         RecordArm = true; MonitorInput = false; SendReverb = 0.25; SendDelay = 0.12
@@ -491,8 +536,9 @@ module Presets =
                 }
                 {
                     Id = "track-video-synth"
-                    Name = "Visual Synth"
+                    Name = "Visual Deck A"
                     Color = "#C8A86B"
+                    GroupId = Some "group-visual-stage"
                     Mixer = {
                         VolumeDb = 0.0; Pan = 0.0; Mute = false; Solo = false
                         RecordArm = false; MonitorInput = false; SendReverb = 0.0; SendDelay = 0.0
@@ -500,14 +546,47 @@ module Presets =
                     Kind = VideoTrack {
                         Engine = ReactionLattice
                         SourceTrackId = None
-                        AudioReactivity = 0.90
-                        PcaCoupling = 0.95
+                        AudioReactivity = 0.95
+                        PcaCoupling = 1.0
                         Feedback = 0.78
                         Symmetry = 6
                         Speed = 1.0
                         HueShift = 32.0
-                        Scanlines = 0.24
-                        Bloom = 0.60
+                        Scanlines = 0.22
+                        Bloom = 0.58
+                        Opacity = 1.0
+                        BlendMode = BlendNormal
+                        Bus = VideoBusA
+                        ChromaSplit = 0.16
+                        Glitch = 0.0
+                    }
+                    FxChain = []
+                }
+                {
+                    Id = "track-video-orb"
+                    Name = "Visual Deck B"
+                    Color = "#6BA3C7"
+                    GroupId = Some "group-visual-stage"
+                    Mixer = {
+                        VolumeDb = 0.0; Pan = 0.0; Mute = false; Solo = false
+                        RecordArm = false; MonitorInput = false; SendReverb = 0.0; SendDelay = 0.0
+                    }
+                    Kind = VideoTrack {
+                        Engine = RaymarchOrb
+                        SourceTrackId = None
+                        AudioReactivity = 1.05
+                        PcaCoupling = 0.90
+                        Feedback = 0.65
+                        Symmetry = 5
+                        Speed = 0.95
+                        HueShift = 200.0
+                        Scanlines = 0.18
+                        Bloom = 0.62
+                        Opacity = 0.85
+                        BlendMode = BlendScreen
+                        Bus = VideoBusB
+                        ChromaSplit = 0.22
+                        Glitch = 0.0
                     }
                     FxChain = []
                 }
@@ -527,6 +606,23 @@ module Presets =
                     }
                 ]
             }
+            VideoMaster = defaultVideoMaster
+        }
+
+    let createNewGroup (index: int) : TrackGroup =
+        let palette = [| "#C8A86B"; "#6BA3C7"; "#5BB98C"; "#E89B3C"; "#D97B54" |]
+        {
+            Id = sprintf "group-%d" index
+            Name = sprintf "Bus Group %d" index
+            Color = palette.[index % palette.Length]
+            Collapsed = false
+            VolumeDb = 0.0
+            Mute = false
+            Solo = false
+            FxChain = []
+            AutoCrossfadeVideo = false
+            CrossfadeBars = 4
+            CrossfadeDurationSec = 1.6
         }
 
     let createNewPcaTrack (index: int) : Track =
@@ -537,6 +633,7 @@ module Presets =
             Id = sprintf "track-pca-%d" index
             Name = sprintf "PCA Voice %d" index
             Color = palette.[index % palette.Length]
+            GroupId = None
             Mixer = {
                 VolumeDb = -4.0; Pan = 0.0; Mute = false; Solo = false
                 RecordArm = false; MonitorInput = false; SendReverb = 0.25; SendDelay = 0.15
@@ -568,6 +665,7 @@ module Presets =
             Id = sprintf "track-audio-%d" index
             Name = sprintf "Audio Track %d" index
             Color = "#D9534F"
+            GroupId = None
             Mixer = {
                 VolumeDb = 0.0; Pan = 0.0; Mute = false; Solo = false
                 RecordArm = true; MonitorInput = false; SendReverb = 0.2; SendDelay = 0.1
@@ -576,12 +674,14 @@ module Presets =
             FxChain = []
         }
 
-    let createNewVideoTrack (index: int) : Track =
-        let engines = [| ReactionLattice; KaleidoScope; OscilloLissajous; SpectralTerrain; CyberFeedback |]
+    let createNewVideoTrack (index: int) (groupId: string option) : Track =
+        let engines = [| ReactionLattice; RaymarchOrb; KaleidoScope; PlasmaFluid; OscilloLissajous; SpectralTerrain; CyberFeedback |]
+        let bus = if index % 2 = 0 then VideoBusA else VideoBusB
         {
             Id = sprintf "track-video-%d" index
-            Name = sprintf "Video Synth %d" index
-            Color = "#C8A86B"
+            Name = sprintf "Video Deck %d" index
+            Color = if bus = VideoBusA then "#C8A86B" else "#6BA3C7"
+            GroupId = groupId
             Mixer = {
                 VolumeDb = 0.0; Pan = 0.0; Mute = false; Solo = false
                 RecordArm = false; MonitorInput = false; SendReverb = 0.0; SendDelay = 0.0
@@ -589,14 +689,19 @@ module Presets =
             Kind = VideoTrack {
                 Engine = engines.[index % engines.Length]
                 SourceTrackId = None
-                AudioReactivity = 0.90
+                AudioReactivity = 0.95
                 PcaCoupling = 0.95
-                Feedback = 0.76
+                Feedback = 0.72
                 Symmetry = 6
                 Speed = 1.0
-                HueShift = float ((index * 47 + 28) % 360)
-                Scanlines = 0.22
+                HueShift = float ((index * 53 + 28) % 360)
+                Scanlines = 0.20
                 Bloom = 0.58
+                Opacity = 0.90
+                BlendMode = BlendScreen
+                Bus = bus
+                ChromaSplit = 0.16
+                Glitch = 0.0
             }
             FxChain = []
         }

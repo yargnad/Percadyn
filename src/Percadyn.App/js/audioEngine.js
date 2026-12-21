@@ -16,6 +16,7 @@ class PercadynAudioEngine {
     this.impulseBuffer = null;
 
     this.tracks = new Map(); // trackId -> channel strip nodes
+    this.groups = new Map(); // groupId -> shared group FX bus nodes
     this.audioClips = new Map(); // clipId -> AudioBuffer
     this.activeClipSources = [];
 
@@ -317,10 +318,36 @@ class PercadynAudioEngine {
       gain,
       analyser,
       sendRev,
-      sendDel
+      sendDel,
+      routedGroupId: ''
     };
     this.tracks.set(trackId, strip);
     return strip;
+  }
+
+  ensureGroupBus(groupId) {
+    this.ensureContext();
+    if (this.groups.has(groupId)) return this.groups.get(groupId);
+
+    const input = this.ctx.createGain();
+    const fxIn = this.ctx.createGain();
+    const fxOut = this.ctx.createGain();
+    const gain = this.ctx.createGain();
+    input.connect(fxIn);
+    fxIn.connect(fxOut);
+    fxOut.connect(gain);
+    gain.connect(this.masterGain);
+
+    const bus = {
+      input,
+      fxIn,
+      fxOut,
+      fxNodes: [],
+      fxSignature: '',
+      gain
+    };
+    this.groups.set(groupId, bus);
+    return bus;
   }
 
   rebuildTrackFx(strip, fxChain) {
@@ -458,7 +485,11 @@ class PercadynAudioEngine {
   syncMixerState(mixerPayload) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    const anySolo = mixerPayload.tracks.some((t) => t.solo);
+    const groups = mixerPayload.groups || [];
+    const anyTrackSolo = mixerPayload.tracks.some((t) => t.solo);
+    const anyGroupSolo = groups.some((g) => g.solo);
+    const anySolo = anyTrackSolo || anyGroupSolo;
+    const groupMap = new Map();
 
     this.masterGain.gain.setTargetAtTime(this.dbToGain(mixerPayload.masterVolumeDb), now, 0.015);
     this.masterLimiter.threshold.setTargetAtTime(
@@ -468,9 +499,35 @@ class PercadynAudioEngine {
     );
     this.masterLimiter.ratio.setTargetAtTime(mixerPayload.limiterEnabled ? 20.0 : 1.0, now, 0.02);
 
+    // Sync Shared Group FX Buses
+    for (const g of groups) {
+      groupMap.set(g.id, g);
+      const bus = this.ensureGroupBus(g.id);
+      const gAudible = !g.mute && (!anyGroupSolo || g.solo);
+      bus.gain.gain.setTargetAtTime(gAudible ? this.dbToGain(g.volumeDb) : 0, now, 0.015);
+      if (g.fxChain) {
+        this.rebuildTrackFx(bus, g.fxChain);
+      }
+    }
+
+    // Sync Tracks & Route Subtracks Through Their Group FX Bus
     for (const t of mixerPayload.tracks) {
       const strip = this.ensureTrackStrip(t.id);
-      const audible = !t.mute && (!anySolo || t.solo);
+      const gid = t.groupId && groupMap.has(t.groupId) ? t.groupId : '';
+      if (strip.routedGroupId !== gid) {
+        try { strip.analyser.disconnect(); } catch {}
+        if (gid) {
+          const bus = this.ensureGroupBus(gid);
+          strip.analyser.connect(bus.input);
+        } else {
+          strip.analyser.connect(this.masterGain);
+        }
+        strip.routedGroupId = gid;
+      }
+
+      const grp = gid ? groupMap.get(gid) : null;
+      const groupSoloActive = grp && grp.solo;
+      const audible = !t.mute && (!grp || !grp.mute) && (!anySolo || t.solo || groupSoloActive);
       const targetGain = audible ? this.dbToGain(t.volumeDb) : 0;
       strip.gain.gain.setTargetAtTime(targetGain, now, 0.015);
       strip.panner.pan.setTargetAtTime(Math.max(-1, Math.min(1, t.pan)), now, 0.015);

@@ -32,7 +32,7 @@ function pluginBrowserModal(model, targetTrackId, forInstrument, formatFilter, s
     }, model.PluginCatalog);
     const targetOpt = (targetTrackId === "__master__") ? undefined : targetTrackId;
     return createElement("div", createObj(ofArray([["className", "modal-backdrop"], ["onClick", (_arg) => {
-        dispatch(new Msg(109, []));
+        dispatch(new Msg(126, []));
     }], (elems_10 = [createElement("div", createObj(ofArray([["id", "modal-plugin-browser"], ["className", "modal-card"], ["onClick", (ev) => {
         ev.stopPropagation();
     }], (elems_9 = [createElement("div", createObj(ofArray([["className", "modal-header"], (elems_1 = [createElement("div", createObj(ofArray([["style", {
@@ -41,14 +41,14 @@ function pluginBrowserModal(model, targetTrackId, forInstrument, formatFilter, s
         gap: 10 + "px ",
     }], (elems = [createElement("h2", {
         className: "modal-title",
-        children: forInstrument ? "Instrument Plugin Browser" : "FX & Plugin Rack Browser",
+        children: forInstrument ? "Instrument Plugin Browser" : (targetTrackId.startsWith("__group__:") ? "Group Bus Shared FX Browser" : ((targetTrackId === "__master__") ? "Master Bus FX Browser" : "FX & Plugin Rack Browser")),
     }), createElement("span", {
         className: (model.NativeHost != null) ? "format-tag vst3" : "format-tag",
         children: (matchValue = model.NativeHost, (matchValue == null) ? "WEB AUDIO + WAM2 MODE" : ((h = matchValue, toText(printf("NATIVE HOST · %s"))(h.Platform)))),
     })], ["children", reactApi.Children.toArray(Array.from(elems))])]))), createElement("button", {
         className: "hw-btn sm",
         onClick: (_arg_1) => {
-            dispatch(new Msg(109, []));
+            dispatch(new Msg(126, []));
         },
         children: "× Close",
     })], ["children", reactApi.Children.toArray(Array.from(elems_1))])]))), createElement("div", createObj(ofArray([["className", "modal-body"], (elems_8 = toList(delay(() => {
@@ -67,19 +67,19 @@ function pluginBrowserModal(model, targetTrackId, forInstrument, formatFilter, s
             placeholder: "Search plugins, vendors...",
             value: searchQuery,
             onChange: (ev_1) => {
-                dispatch(new Msg(95, [formatFilter, ev_1.target.value]));
+                dispatch(new Msg(112, [formatFilter, ev_1.target.value]));
             },
         })), delay(() => append(map((fmt) => createElement("button", {
             key: fmt,
             className: (formatFilter === fmt) ? "hw-btn sm active-amber" : "hw-btn sm",
             onClick: (_arg_2) => {
-                dispatch(new Msg(95, [fmt, searchQuery]));
+                dispatch(new Msg(112, [fmt, searchQuery]));
             },
             children: fmt,
         }), ["ALL", "BuiltIn", "VST3", "AU", "CLAP", "LV2", "LADSPA", "WAM2", "MIDI"]), delay(() => {
             let value_59;
             return append(singleton(createElement("button", createObj(ofArray([["id", "btn-toggle-safe-scan"], ["className", model.Project.Audio.SafePluginScan ? "hw-btn sm active-sage" : "hw-btn sm"], (value_59 = "Safe Scan reads VST3 moduleinfo.json / bundle metadata without invoking LoadLibrary/InitDll (prevents iLok/license auth popups)", ["title", value_59]), ["onClick", (_arg_3) => {
-                dispatch(new Msg(71, []));
+                dispatch(new Msg(88, []));
             }], ["children", model.Project.Audio.SafePluginScan ? "🛡 Safe Scan: ON" : "⚠ Deep DLL Scan"]])))), delay(() => singleton(createElement("button", {
                 id: "btn-rescan-native-plugins",
                 className: "hw-btn sm active-sage",
@@ -87,7 +87,7 @@ function pluginBrowserModal(model, targetTrackId, forInstrument, formatFilter, s
                     marginLeft: "auto",
                 },
                 onClick: (_arg_4) => {
-                    dispatch(new Msg(66, []));
+                    dispatch(new Msg(83, []));
                 },
                 children: model.IsScanningPlugins ? "Scanning..." : "↻ Rescan Host",
             }))));
@@ -119,7 +119,7 @@ function pluginBrowserModal(model, targetTrackId, forInstrument, formatFilter, s
             }), createElement("button", {
                 className: "hw-btn xs",
                 onClick: (_arg_5) => {
-                    dispatch(new Msg(96, ["plugins"]));
+                    dispatch(new Msg(113, ["plugins"]));
                 },
                 children: (arg_4 = (length(model.Project.Audio.IgnoredPlugins) | 0), toText(printf("Manage Skipped (%d)"))(arg_4)),
             })], ["children", reactApi.Children.toArray(Array.from(elems_3))])])))), delay(() => {
@@ -134,7 +134,7 @@ function pluginBrowserModal(model, targetTrackId, forInstrument, formatFilter, s
                     let elems_6, elems_5, elems_4, arg_8;
                     const isNativePlugin = (!equals(p_1.Format, new PluginFormat(0, [])) && !equals(p_1.Format, new PluginFormat(6, []))) && !equals(p_1.Format, new PluginFormat(7, []));
                     return singleton(createElement("div", createObj(ofArray([["key", p_1.PluginId + formatToString(p_1.Format)], ["className", "plugin-item"], ["onClick", (_arg_6) => {
-                        dispatch(new Msg(56, [targetOpt, forInstrument, p_1]));
+                        dispatch(new Msg(73, [targetOpt, forInstrument, p_1]));
                     }], (elems_6 = [createElement("div", createObj(ofArray([["style", {
                         display: "flex",
                         alignItems: "center",
@@ -155,7 +155,7 @@ function pluginBrowserModal(model, targetTrackId, forInstrument, formatFilter, s
                         title: toText(printf("Permanently skip \'%s\' during future plugin scans (prevents auth popups)"))(p_1.Name),
                         onClick: (ev_2) => {
                             ev_2.stopPropagation();
-                            dispatch(new Msg(72, [p_1.Name]));
+                            dispatch(new Msg(89, [p_1.Name]));
                         },
                         children: "⊘ Skip",
                     })) : empty()))))), ["children", reactApi.Children.toArray(Array.from(elems_4))])])))], ["children", reactApi.Children.toArray(Array.from(elems_5))])]))), createElement("span", {
@@ -184,12 +184,12 @@ function settingsModal(model, activeTab, dispatch) {
         id: "settings-tab-" + id,
         className: (activeTab === id) ? "hw-btn sm active-amber" : "hw-btn sm",
         onClick: (_arg) => {
-            dispatch(new Msg(96, [id]));
+            dispatch(new Msg(113, [id]));
         },
         children: label,
     });
     return createElement("div", createObj(ofArray([["className", "modal-backdrop"], ["onClick", (_arg_1) => {
-        dispatch(new Msg(109, []));
+        dispatch(new Msg(126, []));
     }], (elems_45 = [createElement("div", createObj(ofArray([["id", "modal-daw-settings"], ["className", "modal-card"], ["onClick", (ev) => {
         ev.stopPropagation();
     }], (elems_44 = [createElement("div", createObj(ofArray([["className", "modal-header"], (elems_1 = [createElement("div", createObj(ofArray([["style", {
@@ -203,7 +203,7 @@ function settingsModal(model, activeTab, dispatch) {
     }), tabBtn("audio", "Audio & I/O"), tabBtn("project", "Project & Clock"), tabBtn("plugins", "Plugins & Skip List"), tabBtn("osc", "OSC (UDP)")], ["children", reactApi.Children.toArray(Array.from(elems))])]))), createElement("button", {
         className: "hw-btn sm",
         onClick: (_arg_2) => {
-            dispatch(new Msg(109, []));
+            dispatch(new Msg(126, []));
         },
         children: "× Close",
     })], ["children", reactApi.Children.toArray(Array.from(elems_1))])]))), createElement("div", createObj(ofArray([["className", "modal-body"], (elems_41 = toList(delay(() => {
@@ -217,7 +217,7 @@ function settingsModal(model, activeTab, dispatch) {
                     className: "field-input",
                     value: model.Project.Meta.Title,
                     onChange: (ev_1) => {
-                        dispatch(new Msg(83, [ev_1.target.value]));
+                        dispatch(new Msg(100, [ev_1.target.value]));
                     },
                 })], ["children", reactApi.Children.toArray(Array.from(elems_2))])]))), createElement("div", createObj(ofArray([["className", "field-group"], (elems_3 = [createElement("label", {
                     className: "field-label",
@@ -231,7 +231,7 @@ function settingsModal(model, activeTab, dispatch) {
                     stepVal: 0.5,
                     decimals: 1,
                     onCommit: (v) => {
-                        dispatch(new Msg(90, [v]));
+                        dispatch(new Msg(107, [v]));
                     },
                 })], ["children", reactApi.Children.toArray(Array.from(elems_3))])]))), createElement("div", createObj(ofArray([["className", "field-group"], (elems_4 = [createElement("label", {
                     className: "field-label",
@@ -245,7 +245,7 @@ function settingsModal(model, activeTab, dispatch) {
                     stepVal: 1,
                     decimals: 0,
                     onCommit: (v_1) => {
-                        dispatch(new Msg(6, [v_1]));
+                        dispatch(new Msg(9, [v_1]));
                     },
                 })], ["children", reactApi.Children.toArray(Array.from(elems_4))])]))), createElement("div", createObj(ofArray([["className", "field-group"], (elems_5 = [createElement("label", {
                     className: "field-label",
@@ -259,7 +259,7 @@ function settingsModal(model, activeTab, dispatch) {
                     stepVal: 0.02,
                     decimals: 2,
                     onCommit: (v_2) => {
-                        dispatch(new Msg(7, [v_2]));
+                        dispatch(new Msg(10, [v_2]));
                     },
                 })], ["children", reactApi.Children.toArray(Array.from(elems_5))])])))], ["children", reactApi.Children.toArray(Array.from(elems_6))])]))));
             case "plugins": {
@@ -273,7 +273,7 @@ function settingsModal(model, activeTab, dispatch) {
                         rows: 2,
                         value: join("\n", paths),
                         onChange: (ev_2) => {
-                            dispatch(new Msg(93, [fmt, ev_2.target.value]));
+                            dispatch(new Msg(110, [fmt, ev_2.target.value]));
                         },
                     })], ["children", reactApi.Children.toArray(Array.from(elems_7))])])));
                 };
@@ -291,7 +291,7 @@ function settingsModal(model, activeTab, dispatch) {
                     id: "btn-settings-safe-scan",
                     className: model.Project.Audio.SafePluginScan ? "hw-btn xs active-sage" : "hw-btn xs",
                     onClick: (_arg_3) => {
-                        dispatch(new Msg(71, []));
+                        dispatch(new Msg(88, []));
                     },
                     children: model.Project.Audio.SafePluginScan ? "🛡 Safe Scan ON" : "Safe Scan OFF",
                 }), createElement("button", {
@@ -299,7 +299,7 @@ function settingsModal(model, activeTab, dispatch) {
                     className: "hw-btn xs",
                     title: "Force one-time DLL factory probe on non-skipped plugins",
                     onClick: (_arg_4) => {
-                        dispatch(new Msg(69, []));
+                        dispatch(new Msg(86, []));
                     },
                     children: "Deep Probe Non-Skipped",
                 })], ["children", reactApi.Children.toArray(Array.from(elems_8))])])))], ["children", reactApi.Children.toArray(Array.from(elems_9))])]))), createElement("div", createObj(ofArray([["className", "rack-module-body"], (elems_13 = [createElement("span", createObj(ofArray([["style", {
@@ -314,7 +314,7 @@ function settingsModal(model, activeTab, dispatch) {
                     placeholder: "Plugin name or substring to skip (e.g. Waves, iLok, Demo)...",
                     value: model.NewIgnoreDraft,
                     onChange: (ev_3) => {
-                        dispatch(new Msg(75, [ev_3.target.value]));
+                        dispatch(new Msg(92, [ev_3.target.value]));
                     },
                 }), createElement("button", {
                     id: "btn-add-ignore-pattern",
@@ -322,8 +322,8 @@ function settingsModal(model, activeTab, dispatch) {
                     onClick: (_arg_5) => {
                         const trimmed = model.NewIgnoreDraft.trim();
                         if (trimmed.length > 0) {
-                            dispatch(new Msg(72, [trimmed]));
-                            dispatch(new Msg(75, [""]));
+                            dispatch(new Msg(89, [trimmed]));
+                            dispatch(new Msg(92, [""]));
                         }
                     },
                     children: "+ Skip Pattern",
@@ -341,7 +341,7 @@ function settingsModal(model, activeTab, dispatch) {
                         className: "ignore-chip-remove",
                         title: "Un-skip " + pat,
                         onClick: (_arg_6) => {
-                            dispatch(new Msg(73, [pat]));
+                            dispatch(new Msg(90, [pat]));
                         },
                         children: "×",
                     })], ["children", reactApi.Children.toArray(Array.from(elems_11))])])));
@@ -360,7 +360,7 @@ function settingsModal(model, activeTab, dispatch) {
                     id: "btn-osc-toggle",
                     className: osc.Enabled ? "hw-btn sm active-sage" : "hw-btn sm",
                     onClick: (_arg_7) => {
-                        dispatch(new Msg(76, [(o) => (new OscSettings(!o.Enabled, o.ListenPort, o.TargetHost, o.TargetPort, o.SendNotes, o.SendClock))]));
+                        dispatch(new Msg(93, [(o) => (new OscSettings(!o.Enabled, o.ListenPort, o.TargetHost, o.TargetPort, o.SendNotes, o.SendClock))]));
                     },
                     children: osc.Enabled ? "● OSC Enabled" : "○ OSC Disabled",
                 })], ["children", reactApi.Children.toArray(Array.from(elems_17))])]))), createElement("div", createObj(ofArray([["className", "field-group"], (elems_18 = [createElement("label", {
@@ -375,7 +375,7 @@ function settingsModal(model, activeTab, dispatch) {
                     stepVal: 1,
                     decimals: 0,
                     onCommit: (v_3) => {
-                        dispatch(new Msg(76, [(o_1) => (new OscSettings(o_1.Enabled, ~~round(v_3), o_1.TargetHost, o_1.TargetPort, o_1.SendNotes, o_1.SendClock))]));
+                        dispatch(new Msg(93, [(o_1) => (new OscSettings(o_1.Enabled, ~~round(v_3), o_1.TargetHost, o_1.TargetPort, o_1.SendNotes, o_1.SendClock))]));
                     },
                 })], ["children", reactApi.Children.toArray(Array.from(elems_18))])]))), createElement("div", createObj(ofArray([["className", "field-group"], (elems_19 = [createElement("label", {
                     className: "field-label",
@@ -386,7 +386,7 @@ function settingsModal(model, activeTab, dispatch) {
                     value: osc.TargetHost,
                     onChange: (ev_4) => {
                         const s_3 = ev_4.target.value;
-                        dispatch(new Msg(76, [(o_2) => (new OscSettings(o_2.Enabled, o_2.ListenPort, s_3, o_2.TargetPort, o_2.SendNotes, o_2.SendClock))]));
+                        dispatch(new Msg(93, [(o_2) => (new OscSettings(o_2.Enabled, o_2.ListenPort, s_3, o_2.TargetPort, o_2.SendNotes, o_2.SendClock))]));
                     },
                 })], ["children", reactApi.Children.toArray(Array.from(elems_19))])]))), createElement("div", createObj(ofArray([["className", "field-group"], (elems_20 = [createElement("label", {
                     className: "field-label",
@@ -400,7 +400,7 @@ function settingsModal(model, activeTab, dispatch) {
                     stepVal: 1,
                     decimals: 0,
                     onCommit: (v_4) => {
-                        dispatch(new Msg(76, [(o_3) => (new OscSettings(o_3.Enabled, o_3.ListenPort, o_3.TargetHost, ~~round(v_4), o_3.SendNotes, o_3.SendClock))]));
+                        dispatch(new Msg(93, [(o_3) => (new OscSettings(o_3.Enabled, o_3.ListenPort, o_3.TargetHost, ~~round(v_4), o_3.SendNotes, o_3.SendClock))]));
                     },
                 })], ["children", reactApi.Children.toArray(Array.from(elems_20))])]))), createElement("div", createObj(ofArray([["className", "field-group"], (elems_21 = [createElement("label", {
                     className: "field-label",
@@ -408,7 +408,7 @@ function settingsModal(model, activeTab, dispatch) {
                 }), createElement("button", {
                     className: osc.SendNotes ? "hw-btn sm active-amber" : "hw-btn sm",
                     onClick: (_arg_8) => {
-                        dispatch(new Msg(76, [(o_4) => (new OscSettings(o_4.Enabled, o_4.ListenPort, o_4.TargetHost, o_4.TargetPort, !o_4.SendNotes, o_4.SendClock))]));
+                        dispatch(new Msg(93, [(o_4) => (new OscSettings(o_4.Enabled, o_4.ListenPort, o_4.TargetHost, o_4.TargetPort, !o_4.SendNotes, o_4.SendClock))]));
                     },
                     children: osc.SendNotes ? "Send /percadyn/note ON" : "Send Notes OFF",
                 })], ["children", reactApi.Children.toArray(Array.from(elems_21))])]))), createElement("div", createObj(ofArray([["className", "field-group"], (elems_22 = [createElement("label", {
@@ -417,7 +417,7 @@ function settingsModal(model, activeTab, dispatch) {
                 }), createElement("button", {
                     className: osc.SendClock ? "hw-btn sm active-amber" : "hw-btn sm",
                     onClick: (_arg_9) => {
-                        dispatch(new Msg(76, [(o_5) => (new OscSettings(o_5.Enabled, o_5.ListenPort, o_5.TargetHost, o_5.TargetPort, o_5.SendNotes, !o_5.SendClock))]));
+                        dispatch(new Msg(93, [(o_5) => (new OscSettings(o_5.Enabled, o_5.ListenPort, o_5.TargetHost, o_5.TargetPort, o_5.SendNotes, !o_5.SendClock))]));
                     },
                     children: osc.SendClock ? "Send /percadyn/step ON" : "Send Clock OFF",
                 })], ["children", reactApi.Children.toArray(Array.from(elems_22))])])))], ["children", reactApi.Children.toArray(Array.from(elems_23))])]))), createElement("div", createObj(ofArray([["style", {
@@ -428,14 +428,14 @@ function settingsModal(model, activeTab, dispatch) {
                     id: "btn-apply-osc",
                     className: "hw-btn sm active-sage",
                     onClick: (_arg_10) => {
-                        dispatch(new Msg(77, []));
+                        dispatch(new Msg(94, []));
                     },
                     children: "Apply OSC Ports to Native Host",
                 })), delay(() => append(singleton(createElement("button", {
                     id: "btn-test-osc",
                     className: "hw-btn sm",
                     onClick: (_arg_11) => {
-                        dispatch(new Msg(80, []));
+                        dispatch(new Msg(97, []));
                     },
                     children: "Send Test Ping (/percadyn/ping)",
                 })), delay(() => {
@@ -464,7 +464,7 @@ function settingsModal(model, activeTab, dispatch) {
                     className: "field-label",
                     children: "Audio Backend Mode",
                 }), createElement("select", createObj(ofArray([["className", "field-input"], ["value", backendToString(model.Project.Audio.Backend)], ["onChange", (ev_5) => {
-                    dispatch(new Msg(84, [backendFromString(ev_5.target.value)]));
+                    dispatch(new Msg(101, [backendFromString(ev_5.target.value)]));
                 }], (elems_26 = [createElement("option", {
                     value: "hybrid",
                     children: "Hybrid (Native Host + Web Audio Fallback)",
@@ -481,7 +481,7 @@ function settingsModal(model, activeTab, dispatch) {
                     className: "field-input",
                     value: model.Project.Audio.NativeHostUrl,
                     onChange: (ev_6) => {
-                        dispatch(new Msg(85, [ev_6.target.value]));
+                        dispatch(new Msg(102, [ev_6.target.value]));
                     },
                 })], ["children", reactApi.Children.toArray(Array.from(elems_28))])]))), createElement("div", createObj(ofArray([["className", "field-group"], (elems_30 = [createElement("label", {
                     className: "field-label",
@@ -493,7 +493,7 @@ function settingsModal(model, activeTab, dispatch) {
                         outArg = (v_5 | 0);
                     })), outArg];
                     if (matchValue_1[0]) {
-                        dispatch(new Msg(86, [matchValue_1[1]]));
+                        dispatch(new Msg(103, [matchValue_1[1]]));
                     }
                 }], (elems_29 = toList(delay(() => map((sr) => createElement("option", {
                     value: int32ToString(sr),
@@ -508,7 +508,7 @@ function settingsModal(model, activeTab, dispatch) {
                         outArg_1 = (v_7 | 0);
                     })), outArg_1];
                     if (matchValue_2[0]) {
-                        dispatch(new Msg(87, [matchValue_2[1]]));
+                        dispatch(new Msg(104, [matchValue_2[1]]));
                     }
                 }], (elems_31 = toList(delay(() => map((bs) => {
                     let arg_2;
@@ -526,7 +526,7 @@ function settingsModal(model, activeTab, dispatch) {
                         outArg_2 = (v_9 | 0);
                     })), outArg_2];
                     if (matchValue_3[0]) {
-                        dispatch(new Msg(88, [matchValue_3[1]]));
+                        dispatch(new Msg(105, [matchValue_3[1]]));
                     }
                 }], (elems_33 = [createElement("option", {
                     value: "16",
@@ -549,13 +549,13 @@ function settingsModal(model, activeTab, dispatch) {
                     stepVal: 10,
                     decimals: 0,
                     onCommit: (v_11) => {
-                        dispatch(new Msg(89, [v_11]));
+                        dispatch(new Msg(106, [v_11]));
                     },
                 })], ["children", reactApi.Children.toArray(Array.from(elems_35))])]))), createElement("div", createObj(ofArray([["className", "field-group"], (elems_37 = [createElement("label", {
                     className: "field-label",
                     children: "Audio Capture Input Device",
                 }), createElement("select", createObj(ofArray([["className", "field-input"], ["value", model.Project.Audio.InputDeviceId], ["onChange", (ev_10) => {
-                    dispatch(new Msg(91, [ev_10.target.value]));
+                    dispatch(new Msg(108, [ev_10.target.value]));
                 }], (elems_36 = toList(delay(() => collect((matchValue_4) => singleton(createElement("option", {
                     value: matchValue_4[0],
                     children: matchValue_4[1],
@@ -563,7 +563,7 @@ function settingsModal(model, activeTab, dispatch) {
                     className: "field-label",
                     children: "Audio Playback Output Device",
                 }), createElement("select", createObj(ofArray([["className", "field-input"], ["value", model.Project.Audio.OutputDeviceId], ["onChange", (ev_11) => {
-                    dispatch(new Msg(92, [ev_11.target.value]));
+                    dispatch(new Msg(109, [ev_11.target.value]));
                 }], (elems_38 = toList(delay(() => collect((matchValue_5) => singleton(createElement("option", {
                     value: matchValue_5[0],
                     children: matchValue_5[1],
@@ -582,13 +582,13 @@ function settingsModal(model, activeTab, dispatch) {
     }], (elems_42 = [createElement("button", {
         className: "hw-btn sm active-sage",
         onClick: (_arg_12) => {
-            dispatch(new Msg(66, []));
+            dispatch(new Msg(83, []));
         },
         children: "Reconnect & Scan Native Host",
     }), createElement("button", {
         className: "hw-btn sm active-amber",
         onClick: (_arg_13) => {
-            dispatch(new Msg(109, []));
+            dispatch(new Msg(126, []));
         },
         children: "Done",
     })], ["children", reactApi.Children.toArray(Array.from(elems_42))])])))], ["children", reactApi.Children.toArray(Array.from(elems_43))])])))], ["children", reactApi.Children.toArray(Array.from(elems_44))])])))], ["children", reactApi.Children.toArray(Array.from(elems_45))])])));
@@ -597,7 +597,7 @@ function settingsModal(model, activeTab, dispatch) {
 function projectJsonModal(draftJson, errOpt, dispatch) {
     let elems_7, elems_6, elems_1, elems, elems_2, elems_5, elems_3, elems_4;
     return createElement("div", createObj(ofArray([["className", "modal-backdrop"], ["onClick", (_arg) => {
-        dispatch(new Msg(109, []));
+        dispatch(new Msg(126, []));
     }], (elems_7 = [createElement("div", createObj(ofArray([["id", "modal-project-json"], ["className", "modal-card"], ["onClick", (ev) => {
         ev.stopPropagation();
     }], (elems_6 = [createElement("div", createObj(ofArray([["className", "modal-header"], (elems_1 = [createElement("div", createObj(ofArray([["style", {
@@ -613,7 +613,7 @@ function projectJsonModal(draftJson, errOpt, dispatch) {
     })], ["children", reactApi.Children.toArray(Array.from(elems))])]))), createElement("button", {
         className: "hw-btn sm",
         onClick: (_arg_1) => {
-            dispatch(new Msg(109, []));
+            dispatch(new Msg(126, []));
         },
         children: "× Close",
     })], ["children", reactApi.Children.toArray(Array.from(elems_1))])]))), createElement("div", createObj(ofArray([["className", "modal-body"], (elems_2 = toList(delay(() => {
@@ -632,7 +632,7 @@ function projectJsonModal(draftJson, errOpt, dispatch) {
                 spellCheck: false,
                 value: draftJson,
                 onChange: (ev_1) => {
-                    dispatch(new Msg(98, [ev_1.target.value]));
+                    dispatch(new Msg(115, [ev_1.target.value]));
                 },
             }))));
         }));
@@ -648,7 +648,7 @@ function projectJsonModal(draftJson, errOpt, dispatch) {
                 const file = input.files[0];
                 const reader = new FileReader();
                 reader.onload = ((_arg_2) => {
-                    dispatch(new Msg(101, [toString(reader.result)]));
+                    dispatch(new Msg(118, [toString(reader.result)]));
                 });
                 reader.readAsText(file);
             }
@@ -660,21 +660,21 @@ function projectJsonModal(draftJson, errOpt, dispatch) {
         id: "btn-copy-json",
         className: "hw-btn sm",
         onClick: (_arg_3) => {
-            dispatch(new Msg(108, ["project JSON", draftJson]));
+            dispatch(new Msg(125, ["project JSON", draftJson]));
         },
         children: "Copy JSON",
     }), createElement("button", {
         id: "btn-download-json",
         className: "hw-btn sm",
         onClick: (_arg_4) => {
-            dispatch(new Msg(100, []));
+            dispatch(new Msg(117, []));
         },
         children: "⬇ Download .percadyn.json",
     }), createElement("button", {
         id: "btn-apply-json",
         className: "hw-btn sm active-amber",
         onClick: (_arg_5) => {
-            dispatch(new Msg(99, []));
+            dispatch(new Msg(116, []));
         },
         children: "Validate & Apply Changes",
     })], ["children", reactApi.Children.toArray(Array.from(elems_4))])])))], ["children", reactApi.Children.toArray(Array.from(elems_5))])])))], ["children", reactApi.Children.toArray(Array.from(elems_6))])])))], ["children", reactApi.Children.toArray(Array.from(elems_7))])])));
@@ -685,7 +685,7 @@ function updateModal(model, dispatch) {
     const releaseOpt = orElse(model.AvailableUpdate, model.LatestRelease);
     return createElement("div", createObj(ofArray([["className", "modal-backdrop"], ["onClick", (_arg) => {
         if (!model.IsUpdating) {
-            dispatch(new Msg(109, []));
+            dispatch(new Msg(126, []));
         }
     }], (elems_13 = [createElement("div", createObj(ofArray([["id", "modal-update"], ["className", "modal-card"], ["style", {
         maxWidth: 600,
@@ -704,7 +704,7 @@ function updateModal(model, dispatch) {
     })], ["children", reactApi.Children.toArray(Array.from(elems))])]))), createElement("button", {
         className: "hw-btn sm",
         onClick: (_arg_1) => {
-            dispatch(new Msg(109, []));
+            dispatch(new Msg(126, []));
         },
         children: "× Close",
     })], ["children", reactApi.Children.toArray(Array.from(elems_1))])]))), createElement("div", createObj(ofArray([["className", "modal-body"], (elems_9 = toList(delay(() => {
@@ -752,7 +752,7 @@ function updateModal(model, dispatch) {
             id: "btn-check-updates-now",
             className: "hw-btn sm",
             onClick: (_arg_2) => {
-                dispatch(new Msg(102, []));
+                dispatch(new Msg(119, []));
             },
             children: model.IsCheckingUpdate ? "Checking..." : "↻ Check Now",
         })], ["children", reactApi.Children.toArray(Array.from(elems_5))])])))) : ((rel = matchValue, singleton(createElement("div", createObj(ofArray([["style", {
@@ -840,7 +840,7 @@ function updateModal(model, dispatch) {
                 }), createElement("button", {
                     className: "hw-btn sm",
                     onClick: (_arg_3) => {
-                        dispatch(new Msg(108, ["Windows update command", "irm \"https://raw.githubusercontent.com/yargnad/Percadyn/main/install.ps1?auto=1\" | iex"]));
+                        dispatch(new Msg(125, ["Windows update command", "irm \"https://raw.githubusercontent.com/yargnad/Percadyn/main/install.ps1?auto=1\" | iex"]));
                     },
                     children: "Copy Win",
                 })], ["children", reactApi.Children.toArray(Array.from(elems_6))])]))), createElement("div", createObj(ofArray([["style", {
@@ -854,7 +854,7 @@ function updateModal(model, dispatch) {
                 }), createElement("button", {
                     className: "hw-btn sm",
                     onClick: (_arg_4) => {
-                        dispatch(new Msg(108, ["macOS/Linux update command", "curl -fsSL \"https://raw.githubusercontent.com/yargnad/Percadyn/main/install.sh?auto=1\" | bash"]));
+                        dispatch(new Msg(125, ["macOS/Linux update command", "curl -fsSL \"https://raw.githubusercontent.com/yargnad/Percadyn/main/install.sh?auto=1\" | bash"]));
                     },
                     children: "Copy Mac/Linux",
                 })], ["children", reactApi.Children.toArray(Array.from(elems_7))])])))], ["children", reactApi.Children.toArray(Array.from(elems_8))])]))));
@@ -874,7 +874,7 @@ function updateModal(model, dispatch) {
         id: "btn-recheck-updates",
         className: "hw-btn sm",
         onClick: (_arg_5) => {
-            dispatch(new Msg(102, []));
+            dispatch(new Msg(119, []));
         },
         children: model.IsCheckingUpdate ? "Checking..." : "↻ Check Again",
     })), delay(() => ((model.NativeHost != null) ? singleton(createElement("button", {
@@ -882,10 +882,53 @@ function updateModal(model, dispatch) {
         className: "hw-btn sm active-sage",
         disabled: model.IsUpdating,
         onClick: (_arg_6) => {
-            dispatch(new Msg(105, []));
+            dispatch(new Msg(122, []));
         },
         children: model.IsUpdating ? "Updating..." : "⚡ Auto-Update & Relaunch",
     })) : empty()))))), ["children", reactApi.Children.toArray(Array.from(elems_10))])])))], ["children", reactApi.Children.toArray(Array.from(elems_11))])])))], ["children", reactApi.Children.toArray(Array.from(elems_12))])])))], ["children", reactApi.Children.toArray(Array.from(elems_13))])])));
+}
+
+function shortcutsModal(dispatch) {
+    let elems_12, elems_11, elems_2, elems_1, elems_10, elems_9, elems_5, elems_3, elems_4, elems_8, elems_6, elems_7;
+    const row = (keys, desc) => {
+        let elems;
+        return createElement("div", createObj(ofArray([["className", "shortcut-row"], (elems = [createElement("kbd", {
+            className: "shortcut-kbd",
+            children: keys,
+        }), createElement("span", {
+            className: "shortcut-desc",
+            children: desc,
+        })], ["children", reactApi.Children.toArray(Array.from(elems))])])));
+    };
+    return createElement("div", createObj(ofArray([["className", "modal-backdrop"], ["onClick", (_arg) => {
+        dispatch(new Msg(126, []));
+    }], (elems_12 = [createElement("div", createObj(ofArray([["id", "modal-shortcuts"], ["className", "modal-card"], ["style", {
+        maxWidth: 680,
+    }], ["onClick", (ev) => {
+        ev.stopPropagation();
+    }], (elems_11 = [createElement("div", createObj(ofArray([["className", "modal-header"], (elems_2 = [createElement("div", createObj(ofArray([["style", {
+        display: "flex",
+        alignItems: "center",
+        gap: 10 + "px ",
+    }], (elems_1 = [createElement("h2", {
+        className: "modal-title",
+        children: "DAW Keyboard Shortcuts",
+    }), createElement("span", {
+        className: "format-tag vst3",
+        children: "GLOBAL KEYS",
+    })], ["children", reactApi.Children.toArray(Array.from(elems_1))])]))), createElement("button", {
+        className: "hw-btn sm",
+        onClick: (_arg_1) => {
+            dispatch(new Msg(126, []));
+        },
+        children: "× Close",
+    })], ["children", reactApi.Children.toArray(Array.from(elems_2))])]))), createElement("div", createObj(ofArray([["className", "modal-body"], (elems_10 = [createElement("div", createObj(ofArray([["className", "shortcuts-grid"], (elems_9 = [createElement("div", createObj(ofArray([["className", "rack-module"], (elems_5 = [createElement("div", createObj(ofArray([["className", "rack-module-header"], (elems_3 = [createElement("span", {
+        className: "rack-module-title",
+        children: "Transport & Time-Symmetry",
+    })], ["children", reactApi.Children.toArray(Array.from(elems_3))])]))), createElement("div", createObj(ofArray([["className", "rack-module-body"], (elems_4 = [row("Space", "Play / Stop"), row("Shift + Space", "Play Reverse (Exact Inverse)"), row("0 / Home / Enter", "Return to Zero (Restore Seed Gen 0)"), row("R", "Start / Stop Audio Recording"), row("C", "Toggle Metronome Click"), row(", / ←", "Manual Step -1 Generation"), row(". / →", "Manual Step +1 Generation")], ["children", reactApi.Children.toArray(Array.from(elems_4))])])))], ["children", reactApi.Children.toArray(Array.from(elems_5))])]))), createElement("div", createObj(ofArray([["className", "rack-module"], (elems_8 = [createElement("div", createObj(ofArray([["className", "rack-module-header"], (elems_6 = [createElement("span", {
+        className: "rack-module-title",
+        children: "Editing, Undo & Tracks",
+    })], ["children", reactApi.Children.toArray(Array.from(elems_6))])]))), createElement("div", createObj(ofArray([["className", "rack-module-body"], (elems_7 = [row("Ctrl / Cmd + Z", "Undo (up to 60 steps)"), row("Ctrl / Cmd + Shift + Z / Y", "Redo"), row("Ctrl / Cmd + S", "Export .percadyn.json"), row("M / S", "Mute / Solo Selected Track or Group"), row("B / W / E", "Note Brush / Wall Brush / Eraser"), row("1 – 9", "Select Track 1 through 9"), row("? / Esc", "Open Shortcuts / Close Modal")], ["children", reactApi.Children.toArray(Array.from(elems_7))])])))], ["children", reactApi.Children.toArray(Array.from(elems_8))])])))], ["children", reactApi.Children.toArray(Array.from(elems_9))])])))], ["children", reactApi.Children.toArray(Array.from(elems_10))])])))], ["children", reactApi.Children.toArray(Array.from(elems_11))])])))], ["children", reactApi.Children.toArray(Array.from(elems_12))])])));
 }
 
 export function render(model, dispatch) {
@@ -899,6 +942,8 @@ export function render(model, dispatch) {
             return projectJsonModal(matchValue.fields[0], matchValue.fields[1], dispatch);
         case 4:
             return updateModal(model, dispatch);
+        case 5:
+            return shortcutsModal(dispatch);
         default:
             return defaultOf();
     }
