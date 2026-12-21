@@ -48,18 +48,18 @@ percadyn/
 
 ## One-Line Internet Install (macOS, Linux & Windows)
 
-Once pushed to GitHub (e.g. `yargnad/percadyn`) with a tagged release (`v1.0.0`), target machines do **not** need Node.js or .NET installed — the installer downloads the self-contained archive, compiles the native C++20 host + Audio Units / VST3 / CLAP / LV2 / LADSPA bridge locally, runs `--self-test`, and installs app shortcuts:
+Once pushed to GitHub (e.g. `yargnad/Percadyn`) with a tagged release (`v1.0.0`), target machines do **not** need Node.js or .NET installed — the installer downloads the self-contained archive, compiles the native C++20 host + Audio Units / VST3 / CLAP / LV2 / LADSPA bridge locally, runs `--self-test`, and installs app shortcuts:
 
 **macOS & Linux:**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yargnad/percadyn/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/yargnad/Percadyn/main/install.sh | bash
 ```
 - Creates `~/Applications/Percadyn Studio.app` (macOS) or `~/.local/share/applications/percadyn-studio.desktop` (Linux) + `percadyn-studio` CLI command.
-- Uninstall anytime: `curl -fsSL https://raw.githubusercontent.com/yargnad/percadyn/main/install.sh | bash -s -- --uninstall`
+- Uninstall anytime: `curl -fsSL https://raw.githubusercontent.com/yargnad/Percadyn/main/install.sh | bash -s -- --uninstall`
 
 **Windows (PowerShell):**
 ```powershell
-irm https://raw.githubusercontent.com/yargnad/percadyn/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/yargnad/Percadyn/main/install.ps1 | iex
 ```
 - Installs to `%LOCALAPPDATA%\PercadynStudio`, adds `percadyn-studio` to `PATH`, and creates Start Menu & Desktop shortcuts.
 - Uninstall anytime: `.\install.ps1 -Uninstall`

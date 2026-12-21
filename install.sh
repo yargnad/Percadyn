@@ -3,7 +3,7 @@
 # Percadyn Studio — Cross-Platform Internet Installer (macOS & Linux)
 #
 # Usage (once hosted on GitHub or any HTTPS server):
-#   curl -fsSL https://raw.githubusercontent.com/yargnad/percadyn/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/yargnad/Percadyn/main/install.sh | bash
 #
 # Custom archive / local testing:
 #   bash install.sh --source https://example.com/percadyn-studio.zip
@@ -14,7 +14,7 @@ set -euo pipefail
 
 APP_NAME="Percadyn Studio"
 APP_SLUG="percadyn-studio"
-REPO="${PERCADYN_REPO:-yargnad/percadyn}"
+REPO="${PERCADYN_REPO:-yargnad/Percadyn}"
 REF="${PERCADYN_REF:-main}"
 ARCHIVE_SOURCE="${PERCADYN_ARCHIVE_URL:-https://github.com/${REPO}/releases/latest/download/percadyn-studio.zip}"
 FALLBACK_ARCHIVE_URL="https://github.com/${REPO}/archive/refs/heads/${REF}.zip"

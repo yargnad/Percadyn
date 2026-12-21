@@ -8,14 +8,14 @@
   and creates Start Menu and Desktop shortcuts.
 
 .EXAMPLE
-  irm https://raw.githubusercontent.com/yargnad/percadyn/main/install.ps1 | iex
+  irm https://raw.githubusercontent.com/yargnad/Percadyn/main/install.ps1 | iex
 
 .EXAMPLE
   .\install.ps1 -Source "C:\Downloads\percadyn-studio.zip"
   .\install.ps1 -Uninstall
 #>
 param(
-  [string]$Source = $(if ($env:PERCADYN_ARCHIVE_URL) { $env:PERCADYN_ARCHIVE_URL } else { "https://github.com/yargnad/percadyn/releases/latest/download/percadyn-studio.zip" }),
+  [string]$Source = $(if ($env:PERCADYN_ARCHIVE_URL) { $env:PERCADYN_ARCHIVE_URL } else { "https://github.com/yargnad/Percadyn/releases/latest/download/percadyn-studio.zip" }),
   [string]$Prefix = "$env:LOCALAPPDATA\PercadynStudio",
   [int]$Port = 47820,
   [switch]$Uninstall
@@ -75,7 +75,7 @@ try {
     try {
       Invoke-WebRequest -Uri $Source -OutFile $ArchivePath -UseBasicParsing
     } catch {
-      $Fallback = "https://github.com/yargnad/percadyn/archive/refs/heads/main.zip"
+      $Fallback = "https://github.com/yargnad/Percadyn/archive/refs/heads/main.zip"
       Write-Info "Release URL unavailable; falling back to $Fallback ..."
       Invoke-WebRequest -Uri $Fallback -OutFile $ArchivePath -UseBasicParsing
     }
