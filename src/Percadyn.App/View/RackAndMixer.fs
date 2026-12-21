@@ -143,12 +143,17 @@ module RackAndMixer =
                                     ]
                                 ]
                             ]
-                            for fx in model.Project.Master.FxChain do
-                                fxSlotCard model.PluginCatalog None fx dispatch
+                            Html.div [
+                                prop.className "fx-rack-grid"
+                                prop.children [
+                                    for fx in model.Project.Master.FxChain do
+                                        fxSlotCard model.PluginCatalog None fx dispatch
+                                ]
+                            ]
                             Html.button [
                                 prop.id "btn-add-master-fx"
                                 prop.className "hw-btn"
-                                prop.style [ style.width (length.percent 100) ]
+                                prop.style [ style.width (length.percent 100); style.flexShrink 0 ]
                                 prop.onClick (fun _ -> dispatch (OpenPluginBrowser ("__master__", false)))
                                 prop.text "+ Add Master FX / Plugin"
                             ]
