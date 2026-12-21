@@ -155,6 +155,11 @@ try {
   }
   if (Test-Path "$SrcRoot\schemas") { Copy-Item -Recurse -Force "$SrcRoot\schemas\*" "$Prefix\schemas\" }
   if (Test-Path "$SrcRoot\examples") { Copy-Item -Recurse -Force "$SrcRoot\examples\*" "$Prefix\examples\" }
+  if (Test-Path "$SrcRoot\native\percadyn-host\percadyn.ico") {
+    Copy-Item "$SrcRoot\native\percadyn-host\percadyn.ico" "$Prefix\percadyn.ico" -Force
+  } elseif (Test-Path "$WebDist\favicon.ico") {
+    Copy-Item "$WebDist\favicon.ico" "$Prefix\percadyn.ico" -Force
+  }
 
   $LauncherCmd = @"
 @echo off
@@ -168,8 +173,9 @@ try {
     [System.Environment]::SetEnvironmentVariable("Path", "$UserPath;$Prefix", "User")
   }
 
-  # Create Start Menu & Desktop Shortcuts (OneDrive-aware & non-fatal)
+  # Create Start Menu & Desktop Shortcuts (OneDrive-aware & non-fatal, with Percadyn icon!)
   $WshShell = New-Object -ComObject WScript.Shell
+  $IconLoc = if (Test-Path "$Prefix\percadyn.ico") { "$Prefix\percadyn.ico,0" } else { "$Prefix\percadyn-host.exe,0" }
   foreach ($LinkPath in @($StartMenuShortcut, $DesktopShortcut)) {
     if (-not $LinkPath) { continue }
     $ParentDir = Split-Path -Parent $LinkPath
@@ -179,6 +185,7 @@ try {
       $Shortcut.TargetPath = "$Prefix\percadyn-host.exe"
       $Shortcut.Arguments = "--port $Port --web-dir `"$Prefix\web`" --plugin-dir `"$Prefix\plugins`" --open"
       $Shortcut.WorkingDirectory = $Prefix
+      $Shortcut.IconLocation = $IconLoc
       $Shortcut.Description = "Percadyn Studio — Time-Symmetric PCA DAW"
       $Shortcut.Save()
     } catch {
@@ -213,7 +220,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process powershell
   }
 
   Write-Ok "============================================================"
-  Write-Ok " Percadyn Studio v1.2.1 installed successfully!"
+  Write-Ok " Percadyn Studio v1.2.2 installed successfully!"
   Write-Ok "============================================================"
   Write-Host "  Start Menu / Desktop : Percadyn Studio"
   Write-Host "  CLI Command          : percadyn-studio"

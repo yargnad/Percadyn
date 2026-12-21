@@ -223,6 +223,8 @@ cat > "$INSTALL_ROOT/percadyn.svg" <<'SVG'
 </svg>
 SVG
 
+[[ -f "$WEB_DIST/icon-512.png" ]] && cp "$WEB_DIST/icon-512.png" "$INSTALL_ROOT/percadyn.png"
+
 # Create CLI launcher script
 cat > "$BIN_DIR/$APP_SLUG" <<EOF
 #!/usr/bin/env bash
@@ -232,7 +234,19 @@ chmod +x "$BIN_DIR/$APP_SLUG"
 
 # --- 6. Platform Desktop Integration ---
 if [[ "$OS" == "Darwin" ]]; then
-  mkdir -p "$APP_BUNDLE/Contents/MacOS"
+  mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
+  if [[ -f "$INSTALL_ROOT/percadyn.png" ]] && command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
+    ICONSET="$WORK_DIR/AppIcon.iconset"
+    mkdir -p "$ICONSET"
+    for sz in 16 32 64 128 256 512; do
+      sips -z "$sz" "$sz" "$INSTALL_ROOT/percadyn.png" --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null 2>&1 || true
+    done
+    cp "$ICONSET/icon_32x32.png" "$ICONSET/icon_16x16@2x.png" 2>/dev/null || true
+    cp "$ICONSET/icon_64x64.png" "$ICONSET/icon_32x32@2x.png" 2>/dev/null || true
+    cp "$ICONSET/icon_256x256.png" "$ICONSET/icon_128x128@2x.png" 2>/dev/null || true
+    cp "$ICONSET/icon_512x512.png" "$ICONSET/icon_256x256@2x.png" 2>/dev/null || true
+    iconutil -c icns "$ICONSET" -o "$APP_BUNDLE/Contents/Resources/AppIcon.icns" 2>/dev/null || true
+  fi
   cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -241,9 +255,10 @@ if [[ "$OS" == "Darwin" ]]; then
   <key>CFBundleName</key><string>Percadyn Studio</string>
   <key>CFBundleDisplayName</key><string>Percadyn Studio</string>
   <key>CFBundleIdentifier</key><string>dev.percadyn.studio</string>
-  <key>CFBundleVersion</key><string>1.2.1</string>
-  <key>CFBundleShortVersionString</key><string>1.2.1</string>
+  <key>CFBundleVersion</key><string>1.2.2</string>
+  <key>CFBundleShortVersionString</key><string>1.2.2</string>
   <key>CFBundleExecutable</key><string>percadyn-launcher</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
 </dict>
 </plist>
@@ -256,13 +271,15 @@ EOF
   ok "Created macOS application bundle: $APP_BUNDLE"
 else
   mkdir -p "$DESKTOP_DIR"
+  LINUX_ICON="$INSTALL_ROOT/percadyn.svg"
+  [[ -f "$INSTALL_ROOT/percadyn.png" ]] && LINUX_ICON="$INSTALL_ROOT/percadyn.png"
   cat > "$DESKTOP_DIR/$APP_SLUG.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Percadyn Studio
 Comment=Time-Symmetric Permutation Cellular Automata DAW
 Exec=$BIN_DIR/$APP_SLUG
-Icon=$INSTALL_ROOT/percadyn.svg
+Icon=$LINUX_ICON
 Terminal=false
 Categories=AudioVideo;Audio;Music;Sequencer;
 EOF
@@ -281,7 +298,7 @@ fi
 
 echo ""
 ok "============================================================"
-ok " Percadyn Studio v1.2.1 installed successfully!"
+ok " Percadyn Studio v1.2.2 installed successfully!"
 ok "============================================================"
 echo "  Launch CLI : $BIN_DIR/$APP_SLUG"
 echo "  Local URI  : $LOCAL_URI_STATUS"

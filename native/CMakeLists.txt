@@ -12,11 +12,15 @@ foreach(CFG DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
   set(CMAKE_LIBRARY_OUTPUT_DIRECTORY_${CFG} "${CMAKE_BINARY_DIR}")
 endforeach()
 
-# --- Native Cross-Platform Audio & Plugin Host Daemon (VST3 / AU / CLAP / LV2 / LADSPA) ---
-add_executable(percadyn-host
+set(PERCADYN_HOST_SOURCES
   percadyn-host/src/main.cpp
   percadyn-host/src/plugin_host.cpp
 )
+if(WIN32)
+  list(APPEND PERCADYN_HOST_SOURCES percadyn-host/percadyn.rc)
+endif()
+
+add_executable(percadyn-host ${PERCADYN_HOST_SOURCES})
 target_include_directories(percadyn-host PRIVATE percadyn-host/include)
 
 if(UNIX AND NOT APPLE)
