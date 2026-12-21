@@ -18,6 +18,12 @@ module State =
         | RecordMasterBus
         | RecordMicrophone
 
+    type MobileTab =
+        | TabLattice
+        | TabTracks
+        | TabRack
+        | TabMixer
+
     type TriggerFlash = {
         TrackId: string
         X: int
@@ -39,6 +45,7 @@ module State =
         ShowPhaseOverlay: bool
         ShowMixer: bool
         InspectorTargetMaster: bool
+        ActiveMobileTab: MobileTab
         // Recording
         IsRecording: bool
         RecordSource: RecordSource
@@ -112,6 +119,8 @@ module State =
         | ToggleMasterLimiter
         | SetMasterCeiling of float
         | SetAuxReverbDecay of float
+        | SetAuxDelayDivision of string
+        | SetMobileTab of MobileTab
         | SetInstrumentParam of trackId: string * paramId: string * value: float
         | SetInstrumentMidiChannel of trackId: string * channel: int
         | SetInstrumentMidiOutput of trackId: string * outputId: string option
@@ -258,6 +267,7 @@ module State =
             ShowPhaseOverlay = true
             ShowMixer = true
             InspectorTargetMaster = false
+            ActiveMobileTab = TabLattice
             IsRecording = false
             RecordSource = RecordMasterBus
             RecordError = None
@@ -661,6 +671,13 @@ module State =
         | SetAuxReverbDecay d ->
             let doc = { model.Project with Master = { model.Project.Master with AuxReverbDecay = max 0.2 (min 8.0 d) } }
             syncAndStore { model with Project = doc }, Cmd.none
+
+        | SetAuxDelayDivision divStr ->
+            let doc = { model.Project with Master = { model.Project.Master with AuxDelayDivision = divStr } }
+            syncAndStore { model with Project = doc }, Cmd.none
+
+        | SetMobileTab tab ->
+            { model with ActiveMobileTab = tab }, Cmd.none
 
         | SetInstrumentParam (tid, pid, value) ->
             let doc =

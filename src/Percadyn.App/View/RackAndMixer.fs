@@ -90,7 +90,7 @@ module RackAndMixer =
     /// Right-hand Inspector Sidebar (Instrument synth/plugin + Modular FX Chain for selected Track or Master).
     let inspectorView (model: Model) (selectedTrack: Track option) (dispatch: Msg -> unit) =
         Html.aside [
-            prop.className "inspector-sidebar"
+            prop.className (if model.ActiveMobileTab = TabRack then "inspector-sidebar mobile-pane-active" else "inspector-sidebar")
             prop.children [
                 Html.div [
                     prop.className "pane-header"
@@ -261,19 +261,25 @@ module RackAndMixer =
                                         ]
                                     ]
                                 ]
-                                for fx in track.FxChain do
-                                    fxSlotCard model.PluginCatalog (Some track.Id) fx dispatch
+                                Html.div [
+                                    prop.className "fx-rack-grid"
+                                    prop.children [
+                                        for fx in track.FxChain do
+                                            fxSlotCard model.PluginCatalog (Some track.Id) fx dispatch
+                                    ]
+                                ]
                     ]
                 ]
             ]
         ]
 
-    /// Bottom Studio Mixing Console.
+    /// Bottom Studio Mixing Console (full console on Desktop/4K; full-height tab pane on Phone/Tablet).
     let mixerDockView (model: Model) (dispatch: Msg -> unit) =
-        if not model.ShowMixer then Html.none
+        let isMobileMixer = model.ActiveMobileTab = TabMixer
+        if not model.ShowMixer && not isMobileMixer then Html.none
         else
             Html.section [
-                prop.className "mixer-dock"
+                prop.className (if isMobileMixer then "mixer-dock mobile-pane-active" else "mixer-dock")
                 prop.children [
                     Html.div [
                         prop.className "pane-header"
@@ -282,7 +288,7 @@ module RackAndMixer =
                             Html.span [ prop.className "pane-title"; prop.text "STUDIO MIXER CONSOLE" ]
                             Html.button [
                                 prop.id "btn-hide-mixer"
-                                prop.className "hw-btn xs ghost"
+                                prop.className "hw-btn xs ghost desktop-up"
                                 prop.onClick (fun _ -> dispatch ToggleMixer)
                                 prop.text "Hide Mixer ▾"
                             ]
@@ -299,11 +305,11 @@ module RackAndMixer =
                                     prop.style [ style.borderTop (2, borderStyle.solid, t.Color) ]
                                     prop.children [
                                         Html.div [
-                                            prop.style [ style.display.flex; style.alignItems.center; style.justifyContent.spaceBetween ]
+                                            prop.style [ style.display.flex; style.alignItems.center; style.justifyContent.spaceBetween; style.gap 4 ]
                                             prop.children [
                                                 Html.span [ prop.className "mixer-strip-name"; prop.text t.Name ]
                                                 Html.span [
-                                                    prop.style [ style.fontFamily "var(--font-mono)"; style.fontSize 9.5; style.color "var(--text-muted)" ]
+                                                    prop.style [ style.fontFamily "var(--font-mono)"; style.fontSize 9.5; style.color "var(--text-muted)"; style.whitespace.nowrap ]
                                                     prop.text (sprintf "%.1fdB" t.Mixer.VolumeDb)
                                                 ]
                                             ]
@@ -327,12 +333,7 @@ module RackAndMixer =
                                                             prop.className "param-row"
                                                             prop.children [
                                                                 Html.div [ prop.className "param-row-head"; prop.children [ Html.span [ prop.text "VOL" ] ] ]
-                                                                Html.input [
-                                                                    prop.type'.range; prop.className "studio-slider amber"
-                                                                    prop.min -60.0; prop.max 6.0; prop.step 0.5
-                                                                    prop.value t.Mixer.VolumeDb
-                                                                    prop.onChange (fun (v: float) -> dispatch (SetTrackVolume (t.Id, v)))
-                                                                ]
+                                                                Components.StudioSlider(sprintf "mix-vol-%s" t.Id, -60.0, 6.0, 0.5, t.Mixer.VolumeDb, true, Some "Track Volume", fun v -> dispatch (SetTrackVolume (t.Id, v)))
                                                             ]
                                                         ]
                                                         Html.div [
@@ -345,30 +346,23 @@ module RackAndMixer =
                                                                         Html.span [ prop.text (if abs t.Mixer.Pan < 0.05 then "C" elif t.Mixer.Pan < 0.0 then sprintf "L%.0f" (abs t.Mixer.Pan * 100.0) else sprintf "R%.0f" (t.Mixer.Pan * 100.0)) ]
                                                                     ]
                                                                 ]
-                                                                Html.input [
-                                                                    prop.type'.range; prop.className "studio-slider"
-                                                                    prop.min -1.0; prop.max 1.0; prop.step 0.05
-                                                                    prop.value t.Mixer.Pan
-                                                                    prop.onChange (fun (v: float) -> dispatch (SetTrackPan (t.Id, v)))
-                                                                ]
+                                                                Components.StudioSlider(sprintf "mix-pan-%s" t.Id, -1.0, 1.0, 0.05, t.Mixer.Pan, false, Some "Track Pan", fun v -> dispatch (SetTrackPan (t.Id, v)))
                                                             ]
                                                         ]
                                                         Html.div [
-                                                            prop.style [ style.display.flex; style.gap 4 ]
+                                                            prop.style [ style.display.flex; style.gap 6 ]
                                                             prop.children [
-                                                                Html.input [
-                                                                    prop.type'.range; prop.className "studio-slider"
-                                                                    prop.title "Reverb Aux Send"
-                                                                    prop.min 0.0; prop.max 1.0; prop.step 0.02
-                                                                    prop.value t.Mixer.SendReverb
-                                                                    prop.onChange (fun (v: float) -> dispatch (SetTrackSendReverb (t.Id, v)))
+                                                                Html.div [
+                                                                    prop.style [ style.flexGrow 1 ]
+                                                                    prop.children [
+                                                                        Components.StudioSlider(sprintf "mix-rev-%s" t.Id, 0.0, 1.0, 0.02, t.Mixer.SendReverb, false, Some "Reverb Send", fun v -> dispatch (SetTrackSendReverb (t.Id, v)))
+                                                                    ]
                                                                 ]
-                                                                Html.input [
-                                                                    prop.type'.range; prop.className "studio-slider"
-                                                                    prop.title "Delay Aux Send"
-                                                                    prop.min 0.0; prop.max 1.0; prop.step 0.02
-                                                                    prop.value t.Mixer.SendDelay
-                                                                    prop.onChange (fun (v: float) -> dispatch (SetTrackSendDelay (t.Id, v)))
+                                                                Html.div [
+                                                                    prop.style [ style.flexGrow 1 ]
+                                                                    prop.children [
+                                                                        Components.StudioSlider(sprintf "mix-del-%s" t.Id, 0.0, 1.0, 0.02, t.Mixer.SendDelay, false, Some "Delay Send", fun v -> dispatch (SetTrackSendDelay (t.Id, v)))
+                                                                    ]
                                                                 ]
                                                             ]
                                                         ]
@@ -400,6 +394,42 @@ module RackAndMixer =
                                     ]
                                 ]
 
+                            // Dedicated AUX SENDS Bus Strip (progressively revealed on wide / 4K consoles)
+                            Html.div [
+                                prop.className "mixer-strip aux desktop-up"
+                                prop.children [
+                                    Html.div [
+                                        prop.style [ style.display.flex; style.alignItems.center; style.justifyContent.spaceBetween ]
+                                        prop.children [
+                                            Html.span [ prop.className "mixer-strip-name"; prop.style [ style.color "var(--steel)" ]; prop.text "AUX BUS" ]
+                                            Html.span [ prop.className "format-tag wam2"; prop.text "SEND" ]
+                                        ]
+                                    ]
+                                    Html.div [
+                                        prop.className "mixer-controls-col"
+                                        prop.style [ style.justifyContent.center; style.gap 8 ]
+                                        prop.children [
+                                            Components.paramSlider "aux-strip-rev" "Hall Decay" 0.3 6.0 0.1 model.Project.Master.AuxReverbDecay "s" false (fun v -> dispatch (SetAuxReverbDecay v))
+                                            Html.div [
+                                                prop.style [ style.display.flex; style.alignItems.center; style.justifyContent.spaceBetween; style.gap 6 ]
+                                                prop.children [
+                                                    Html.span [ prop.className "lcd-label"; prop.text "DELAY" ]
+                                                    Html.select [
+                                                        prop.className "lcd-select"
+                                                        prop.value model.Project.Master.AuxDelayDivision
+                                                        prop.onChange (fun (s: string) -> dispatch (SetAuxDelayDivision s))
+                                                        prop.children [
+                                                            for d in [ "1/4"; "1/8"; "1/8D"; "1/16"; "3/16" ] do
+                                                                Html.option [ prop.value d; prop.text d ]
+                                                        ]
+                                                    ]
+                                                ]
+                                            ]
+                                        ]
+                                    ]
+                                ]
+                            ]
+
                             // Master Bus Channel Strip
                             Html.div [
                                 prop.className "mixer-strip master"
@@ -429,13 +459,7 @@ module RackAndMixer =
                                             Html.div [
                                                 prop.className "mixer-controls-col"
                                                 prop.children [
-                                                    Html.input [
-                                                        prop.id "master-volume-slider"
-                                                        prop.type'.range; prop.className "studio-slider amber"
-                                                        prop.min -60.0; prop.max 6.0; prop.step 0.5
-                                                        prop.value model.Project.Master.VolumeDb
-                                                        prop.onChange (fun (v: float) -> dispatch (SetMasterVolume v))
-                                                    ]
+                                                    Components.StudioSlider("master-volume-slider", -60.0, 6.0, 0.5, model.Project.Master.VolumeDb, true, Some "Master Volume", fun v -> dispatch (SetMasterVolume v))
                                                     Html.button [
                                                         prop.className (if model.Project.Master.LimiterEnabled then "hw-btn xs active-sage" else "hw-btn xs")
                                                         prop.onClick (fun _ -> dispatch ToggleMasterLimiter)

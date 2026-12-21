@@ -190,36 +190,21 @@ module Modals =
                                                 prop.className "field-group"
                                                 prop.children [
                                                     Html.label [ prop.className "field-label"; prop.text "Concert A4 Tuning (Hz)" ]
-                                                    Html.input [
-                                                        prop.type'.number; prop.min 415; prop.max 466; prop.step 0.5
-                                                        prop.className "field-input"
-                                                        prop.value model.Project.Audio.TuningHz
-                                                        prop.onChange (fun (v: float) -> dispatch (SetTuningHz v))
-                                                    ]
+                                                    Components.NumericCommitInput("settings-tuning", "field-input", model.Project.Audio.TuningHz, 415.0, 466.0, 0.5, 1, None, fun v -> dispatch (SetTuningHz v))
                                                 ]
                                             ]
                                             Html.div [
                                                 prop.className "field-group"
                                                 prop.children [
                                                     Html.label [ prop.className "field-label"; prop.text "Global Tempo (BPM)" ]
-                                                    Html.input [
-                                                        prop.type'.number; prop.min 20; prop.max 300
-                                                        prop.className "field-input"
-                                                        prop.value model.Project.Transport.Bpm
-                                                        prop.onChange (fun (v: float) -> dispatch (SetBpm v))
-                                                    ]
+                                                    Components.NumericCommitInput("settings-bpm", "field-input", model.Project.Transport.Bpm, 20.0, 300.0, 1.0, 0, None, fun v -> dispatch (SetBpm v))
                                                 ]
                                             ]
                                             Html.div [
                                                 prop.className "field-group"
                                                 prop.children [
-                                                    Html.label [ prop.className "field-label"; prop.text "Groove Swing (0.0 – 0.75)" ]
-                                                    Html.input [
-                                                        prop.type'.number; prop.min 0.0; prop.max 0.75; prop.step 0.02
-                                                        prop.className "field-input"
-                                                        prop.value model.Project.Transport.Swing
-                                                        prop.onChange (fun (v: float) -> dispatch (SetSwing v))
-                                                    ]
+                                                    Html.label [ prop.className "field-label"; prop.text "Groove Swing (0.00 – 0.75)" ]
+                                                    Components.NumericCommitInput("settings-swing", "field-input", model.Project.Transport.Swing, 0.0, 0.75, 0.02, 2, None, fun v -> dispatch (SetSwing v))
                                                 ]
                                             ]
                                         ]
@@ -330,12 +315,7 @@ module Modals =
                                                 prop.className "field-group"
                                                 prop.children [
                                                     Html.label [ prop.className "field-label"; prop.text "Lookahead Scheduler Window (ms)" ]
-                                                    Html.input [
-                                                        prop.type'.number; prop.min 20; prop.max 400; prop.step 10
-                                                        prop.className "field-input"
-                                                        prop.value model.Project.Audio.LookaheadMs
-                                                        prop.onChange (fun (v: float) -> dispatch (SetLookaheadMs v))
-                                                    ]
+                                                    Components.NumericCommitInput("settings-lookahead", "field-input", model.Project.Audio.LookaheadMs, 20.0, 400.0, 10.0, 0, None, fun v -> dispatch (SetLookaheadMs v))
                                                 ]
                                             ]
                                             Html.div [

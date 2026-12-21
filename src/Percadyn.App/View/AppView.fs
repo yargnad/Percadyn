@@ -5,7 +5,11 @@ open Feliz
 open Percadyn.Domain
 open Percadyn.App.State
 
-/// Top-level Studio Shell combining Transport Console, Track Sidebar, Living PCA Canvas / Audio Deck, Signal Rack, and Mixer.
+/// Top-level Studio Shell with 4-tier progressive resolution scaling:
+///   Phone (<768px): Focused pocket groovebox with bottom tab navigation
+///   Tablet / iPad (768px-1023px): Full lattice canvas + swipe-safe tabbed drawers
+///   Desktop (1024px-1919px): 3-pane studio console + bottom mixer
+///   Ultrawide / 4K (>=1920px): Expanded modular wall (2-column FX rack, live mini-lattice thumbnails, always-on Euclidean & Aux Bus strips)
 module AppView =
 
     let private transportBar (model: Model) (selectedPca: PcaTrackConfig option) (dispatch: Msg -> unit) =
@@ -29,9 +33,10 @@ module AppView =
                             ]
                         ]
                         Html.div [
+                            prop.className "brand-text"
                             prop.children [
                                 Html.h1 [ prop.className "brand-title"; prop.text "PERCADYN" ]
-                                Html.div [ prop.className "brand-sub"; prop.text "Time-Symmetric PCA DAW" ]
+                                Html.div [ prop.className "brand-sub tablet-up"; prop.text "Time-Symmetric PCA DAW" ]
                             ]
                         ]
                     ]
@@ -62,24 +67,24 @@ module AppView =
                             prop.onClick (fun _ -> dispatch (PlayInDirection Forward))
                             prop.text "▶ PLAY"
                         ]
-                        Html.div [ prop.className "toolbar-divider" ]
+                        Html.div [ prop.className "toolbar-divider tablet-up" ]
                         Html.button [
                             prop.id "btn-step-back"
-                            prop.className "hw-btn sm"
+                            prop.className "hw-btn sm tablet-up"
                             prop.title "Step -1 Generation (Inverse)"
                             prop.onClick (fun _ -> dispatch (ManualStep Reverse))
                             prop.text "⏮ -1"
                         ]
                         Html.button [
                             prop.id "btn-step-forward"
-                            prop.className "hw-btn sm"
+                            prop.className "hw-btn sm tablet-up"
                             prop.title "Step +1 Generation (Forward)"
                             prop.onClick (fun _ -> dispatch (ManualStep Forward))
                             prop.text "+1 ⏭"
                         ]
                         Html.button [
                             prop.id "btn-reset-seed"
-                            prop.className "hw-btn sm"
+                            prop.className "hw-btn sm desktop-up"
                             prop.title "Restore All Lattices to Seed (Generation 0)"
                             prop.onClick (fun _ -> dispatch ResetToSeeds)
                             prop.text "↺ SEED"
@@ -102,7 +107,7 @@ module AppView =
                     ]
                 ]
 
-                // Precision LCD Telemetry Strip
+                // Precision LCD Telemetry Strip (Commit-safe BPM input!)
                 Html.div [
                     prop.className "lcd-strip"
                     prop.children [
@@ -110,13 +115,17 @@ module AppView =
                             prop.className "lcd-cell"
                             prop.children [
                                 Html.span [ prop.className "lcd-label"; prop.text "BPM" ]
-                                Html.input [
-                                    prop.id "input-bpm"
-                                    prop.type'.number; prop.min 20; prop.max 300
-                                    prop.className "lcd-input"
-                                    prop.value model.Project.Transport.Bpm
-                                    prop.onChange (fun (v: float) -> dispatch (SetBpm v))
-                                ]
+                                Components.NumericCommitInput(
+                                    "input-bpm",
+                                    "lcd-input",
+                                    model.Project.Transport.Bpm,
+                                    20.0,
+                                    300.0,
+                                    1.0,
+                                    0,
+                                    Some 48,
+                                    fun v -> dispatch (SetBpm v)
+                                )
                             ]
                         ]
                         Html.div [
@@ -153,7 +162,7 @@ module AppView =
                             ]
                         ]
                         Html.div [
-                            prop.className "lcd-cell"
+                            prop.className "lcd-cell tablet-up"
                             prop.children [
                                 Html.span [ prop.className "lcd-label"; prop.text "GEN" ]
                                 Html.span [
@@ -162,9 +171,30 @@ module AppView =
                                 ]
                             ]
                         ]
+                        // Extra Ultrawide / 4K Modular Readouts (Swing % + Sample Rate / Buffer)
+                        Html.div [
+                            prop.className "lcd-cell uhd-only"
+                            prop.children [
+                                Html.span [ prop.className "lcd-label"; prop.text "SWING" ]
+                                Html.span [
+                                    prop.className "lcd-value sage"
+                                    prop.text (sprintf "%.0f%%" (model.Project.Transport.Swing * 100.0))
+                                ]
+                            ]
+                        ]
+                        Html.div [
+                            prop.className "lcd-cell uhd-only"
+                            prop.children [
+                                Html.span [ prop.className "lcd-label"; prop.text "ENGINE" ]
+                                Html.span [
+                                    prop.className "lcd-value steel"
+                                    prop.text (sprintf "%.1fkHz · %d" (float model.Project.Audio.SampleRate / 1000.0) model.Project.Audio.BufferSize)
+                                ]
+                            ]
+                        ]
                         Html.button [
                             prop.id "btn-metronome"
-                            prop.className (if model.Project.Transport.MetronomeEnabled then "hw-btn xs active-amber" else "hw-btn xs")
+                            prop.className (if model.Project.Transport.MetronomeEnabled then "hw-btn xs active-amber tablet-up" else "hw-btn xs tablet-up")
                             prop.onClick (fun _ -> dispatch ToggleMetronome)
                             prop.text "CLICK"
                         ]
@@ -173,12 +203,15 @@ module AppView =
 
                 // Right Utility & Native Host Cluster + Live Master Oscilloscope
                 Html.div [
-                    prop.style [ style.display.flex; style.alignItems.center; style.gap 6 ]
+                    prop.className "header-utilities"
                     prop.children [
-                        Components.miniScope model.ScopeSamples model.MasterLevel
+                        Html.div [
+                            prop.className "desktop-up"
+                            prop.children [ Components.miniScope model.ScopeSamples model.MasterLevel ]
+                        ]
                         Html.button [
                             prop.id "btn-host-status"
-                            prop.className "hw-btn sm"
+                            prop.className "hw-btn sm tablet-up"
                             prop.title "Click to probe or rescan local percadyn-host VST3/AU/CLAP/LV2 daemon"
                             prop.onClick (fun _ -> dispatch PollNativeHost)
                             prop.children [
@@ -200,14 +233,14 @@ module AppView =
                         ]
                         Html.button [
                             prop.id "btn-open-json"
-                            prop.className "hw-btn sm"
+                            prop.className "hw-btn sm tablet-up"
                             prop.onClick (fun _ -> dispatch OpenProjectJson)
                             prop.text "JSON"
                         ]
                         if not model.ShowMixer then
                             Html.button [
                                 prop.id "btn-show-mixer"
-                                prop.className "hw-btn sm"
+                                prop.className "hw-btn sm desktop-up"
                                 prop.onClick (fun _ -> dispatch ToggleMixer)
                                 prop.text "Mixer ▴"
                             ]
@@ -218,7 +251,7 @@ module AppView =
 
     let private trackSidebar (model: Model) (dispatch: Msg -> unit) =
         Html.aside [
-            prop.className "track-sidebar"
+            prop.className (if model.ActiveMobileTab = TabTracks then "track-sidebar mobile-pane-active" else "track-sidebar")
             prop.children [
                 Html.div [
                     prop.className "pane-header"
@@ -239,19 +272,23 @@ module AppView =
                         for t in model.Project.Tracks do
                             let isSel = t.Id = model.SelectedTrackId
                             let lvl = model.TrackLevels |> Map.tryFind t.Id |> Option.defaultValue 0.0
-                            let subLabel, tagEl =
+                            let subLabel, tagEl, miniPreview =
                                 match t.Kind with
                                 | PcaTrack (pca, inst) ->
                                     sprintf "%s · %d cells" (Margolus.ruleToString pca.Rule) (Margolus.countActive pca.Grid),
-                                    Components.formatBadge inst.Format
+                                    Components.formatBadge inst.Format,
+                                    Some (Components.miniLatticePreview pca.Grid t.Color)
                                 | AudioTrack clips ->
                                     sprintf "%d clip%s" clips.Length (if clips.Length = 1 then "" else "s"),
-                                    Html.span [ prop.className "format-tag audio"; prop.text "AUDIO" ]
+                                    Html.span [ prop.className "format-tag audio"; prop.text "AUDIO" ],
+                                    None
                             Html.div [
                                 prop.key t.Id
                                 prop.id ("track-card-" + t.Id)
                                 prop.className (if isSel then "track-card selected" else "track-card")
-                                prop.onClick (fun _ -> dispatch (SelectTrack t.Id))
+                                prop.onClick (fun _ ->
+                                    dispatch (SelectTrack t.Id)
+                                    dispatch (SetMobileTab TabLattice))
                                 prop.children [
                                     Html.div [ prop.className "track-color-bar"; prop.style [ style.backgroundColor t.Color ] ]
                                     Html.div [
@@ -261,6 +298,10 @@ module AppView =
                                             tagEl
                                         ]
                                     ]
+                                    // Live miniature lattice thumbnail revealed on Ultrawide / 4K monitors
+                                    match miniPreview with
+                                    | Some svg -> Html.div [ prop.className "uhd-only"; prop.children [ svg ] ]
+                                    | None -> Html.none
                                     Html.div [
                                         prop.className "track-meta-row"
                                         prop.children [
@@ -319,6 +360,25 @@ module AppView =
             ]
         ]
 
+    let private mobileNavBar (model: Model) (selectedTrackName: string) (dispatch: Msg -> unit) =
+        let tabBtn (id: string) (label: string) (tab: MobileTab) =
+            let active = model.ActiveMobileTab = tab
+            Html.button [
+                prop.id id
+                prop.className (if active then "mobile-nav-btn active" else "mobile-nav-btn")
+                prop.onClick (fun _ -> dispatch (SetMobileTab tab))
+                prop.text label
+            ]
+        Html.nav [
+            prop.className "mobile-nav-bar"
+            prop.children [
+                tabBtn "nav-tab-lattice" ("Lattice · " + selectedTrackName) TabLattice
+                tabBtn "nav-tab-tracks" (sprintf "Tracks (%d)" model.Project.Tracks.Length) TabTracks
+                tabBtn "nav-tab-rack" "Synth & FX" TabRack
+                tabBtn "nav-tab-mixer" "Mixer" TabMixer
+            ]
+        ]
+
     let render (model: Model) (dispatch: Msg -> unit) =
         let selectedTrack =
             model.Project.Tracks
@@ -329,28 +389,37 @@ module AppView =
             selectedTrack
             |> Option.bind (fun t -> match t.Kind with PcaTrack (pca, _) -> Some pca | _ -> None)
 
+        let selectedName = selectedTrack |> Option.map (fun t -> t.Name) |> Option.defaultValue "Track"
+
         Html.div [
             prop.className "studio-shell"
             prop.children [
                 transportBar model selectedPca dispatch
 
                 Html.main [
-                    prop.className "workspace-main"
+                    prop.className (if model.ActiveMobileTab = TabMixer then "workspace-main mobile-hidden" else "workspace-main")
                     prop.children [
                         trackSidebar model dispatch
 
-                        match selectedTrack with
-                        | Some track ->
-                            match track.Kind with
-                            | PcaTrack (pca, _) -> PcaCanvas.pcaStageView model track pca dispatch
-                            | AudioTrack clips -> PcaCanvas.audioStageView model track clips dispatch
-                        | None -> Html.none
+                        Html.div [
+                            prop.className (if model.ActiveMobileTab = TabLattice then "stage-slot mobile-pane-active" else "stage-slot")
+                            prop.children [
+                                match selectedTrack with
+                                | Some track ->
+                                    match track.Kind with
+                                    | PcaTrack (pca, _) -> PcaCanvas.pcaStageView model track pca dispatch
+                                    | AudioTrack clips -> PcaCanvas.audioStageView model track clips dispatch
+                                | None -> Html.none
+                            ]
+                        ]
 
                         RackAndMixer.inspectorView model selectedTrack dispatch
                     ]
                 ]
 
                 RackAndMixer.mixerDockView model dispatch
+
+                mobileNavBar model selectedName dispatch
 
                 Modals.render model dispatch
 

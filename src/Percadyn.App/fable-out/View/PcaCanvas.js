@@ -14,8 +14,9 @@ import { createElement } from "react";
 import React from "react";
 import { reactApi } from "../fable_modules/Feliz.2.9.0/Interop.fs.js";
 import { useEffectWithDeps } from "../fable_modules/Feliz.2.9.0/ReactInterop.js";
-import { collect, empty, map, iterate, singleton as singleton_1, append, delay, toList } from "../fable_modules/fable-library-js.4.24.0/Seq.js";
+import { collect, empty, map, singleton as singleton_1, append, delay, toList, iterate } from "../fable_modules/fable-library-js.4.24.0/Seq.js";
 import { toArray } from "../fable_modules/fable-library-js.4.24.0/Option.js";
+import { NumericCommitInput, StudioSlider } from "./Components.js";
 import { triggerFromString, triggerToString } from "../Percadyn.Domain/ProjectCodec.js";
 import { tryParse } from "../fable_modules/fable-library-js.4.24.0/Int32.js";
 import { printf, toText } from "../fable_modules/fable-library-js.4.24.0/String.js";
@@ -251,13 +252,13 @@ function LatticeCanvasView(p) {
     const hoverState = patternInput[0];
     const draggingRef = reactApi.useRef(0);
     const lastCellRef = reactApi.useRef(undefined);
-    const locateCell = (ev) => {
+    const locateCell = (clientX, clientY) => {
         const matchValue = canvasRef.current;
         if (matchValue != null) {
             const c = matchValue;
             const rect = c.getBoundingClientRect();
-            const rx = ev.clientX - rect.left;
-            const ry = ev.clientY - rect.top;
+            const rx = clientX - rect.left;
+            const ry = clientY - rect.top;
             const gridW = max(40, (rect.width - 46) - 12);
             const gridH = max(40, (rect.height - 10) - 10);
             const clampedRow = max(0, min(p.Pca.Grid.Height - 1, ~~Math.floor((ry - 10) / (gridH / p.Pca.Grid.Height)))) | 0;
@@ -308,18 +309,26 @@ function LatticeCanvasView(p) {
                 canvasRef.current = el;
             }
         },
-        onContextMenu: (ev_1) => {
-            ev_1.preventDefault();
+        onContextMenu: (ev) => {
+            ev.preventDefault();
         },
-        onMouseDown: (ev_2) => {
-            ev_2.preventDefault();
-            const patternInput_1 = locateCell(ev_2);
+        onPointerDown: (ev_1) => {
+            ev_1.preventDefault();
+            const pid = ev_1.pointerId | 0;
+            iterate((c_3) => {
+                try {
+                    c_3.setPointerCapture(pid);
+                }
+                catch (matchValue_3) {
+                }
+            }, toArray(canvasRef.current));
+            const patternInput_1 = locateCell(ev_1.clientX, ev_1.clientY);
             const row_1 = patternInput_1[1] | 0;
             const col_1 = patternInput_1[0] | 0;
             if (patternInput_1[2]) {
                 p.Dispatch(new Msg(19, [p.Track.Id, row_1]));
             }
-            else if (ev_2.button === 2) {
+            else if (ev_1.button === 2) {
                 draggingRef.current = 2;
                 lastCellRef.current = [col_1, row_1];
                 p.Dispatch(new Msg(18, [p.Track.Id, col_1, row_1]));
@@ -330,8 +339,8 @@ function LatticeCanvasView(p) {
                 p.Dispatch(new Msg(17, [p.Track.Id, col_1, row_1, true]));
             }
         },
-        onMouseMove: (ev_3) => {
-            const patternInput_2 = locateCell(ev_3);
+        onPointerMove: (ev_2) => {
+            const patternInput_2 = locateCell(ev_2.clientX, ev_2.clientY);
             const row_2 = patternInput_2[1] | 0;
             const col_2 = patternInput_2[0] | 0;
             if (patternInput_2[2]) {
@@ -350,11 +359,15 @@ function LatticeCanvasView(p) {
                 }
             }
         },
-        onMouseUp: (_arg_1) => {
+        onPointerUp: (_arg_1) => {
             draggingRef.current = 0;
             lastCellRef.current = undefined;
         },
-        onMouseLeave: (_arg_2) => {
+        onPointerCancel: (_arg_2) => {
+            draggingRef.current = 0;
+            lastCellRef.current = undefined;
+        },
+        onPointerLeave: (_arg_3) => {
             draggingRef.current = 0;
             lastCellRef.current = undefined;
             setHover(undefined);
@@ -366,7 +379,7 @@ function LatticeCanvasView(p) {
  * Complete Center Stage for a PCA Track (Brush toolbar + Euclidean bar + Canvas + Conservation bar).
  */
 export function pcaStageView(model, track, pca, dispatch) {
-    let elems_16;
+    let elems_20;
     const activeCount = countActive(pca.Grid) | 0;
     const wallCount = countWalls(pca.Grid) | 0;
     const energySum = activeEnergySum(pca.Grid) | 0;
@@ -380,55 +393,51 @@ export function pcaStageView(model, track, pca, dispatch) {
         },
         children: label,
     });
-    return createElement("section", createObj(ofArray([["className", "center-stage"], (elems_16 = toList(delay(() => {
-        let elems_6, elems, elems_5, elems_1, elems_2, elems_3, elems_4;
-        return append(singleton_1(createElement("div", createObj(ofArray([["className", "stage-toolbar"], (elems_6 = [createElement("div", createObj(ofArray([["className", "toolbar-cluster"], (elems = [brushBtn("brush-note", "Note", model.ActiveBrush.tag === 0, new BrushTool(0, [model.BrushVelocity])), brushBtn("brush-wall", "Wall", equals(model.ActiveBrush, new BrushTool(1, [])), new BrushTool(1, [])), brushBtn("brush-erase", "Erase", equals(model.ActiveBrush, new BrushTool(2, [])), new BrushTool(2, [])), createElement("div", {
-            className: "toolbar-divider",
-        }), brushBtn("brush-glider", "Glider", equals(model.ActiveBrush, new BrushTool(3, [])), new BrushTool(3, [])), brushBtn("brush-orbit", "Orbit", equals(model.ActiveBrush, new BrushTool(4, [])), new BrushTool(4, [])), brushBtn("brush-cross", "Cross", equals(model.ActiveBrush, new BrushTool(5, [])), new BrushTool(5, [])), brushBtn("brush-euclid", "Euclid", isEucBrush, new BrushTool(6, [model.EucBeats, model.EucSteps, model.EucRotation])), createElement("div", {
-            className: "toolbar-divider",
-        }), createElement("span", {
+    return createElement("section", createObj(ofArray([["className", "center-stage"], (elems_20 = toList(delay(() => {
+        let elems_10, elems_3, elems, elems_2, elems_1, elems_9, elems_4, elems_8, elems_5, elems_6, elems_7;
+        return append(singleton_1(createElement("div", createObj(ofArray([["className", "stage-toolbar"], (elems_10 = [createElement("div", createObj(ofArray([["className", "toolbar-cluster"], (elems_3 = [brushBtn("brush-note", "Note", model.ActiveBrush.tag === 0, new BrushTool(0, [model.BrushVelocity])), brushBtn("brush-wall", "Wall", equals(model.ActiveBrush, new BrushTool(1, [])), new BrushTool(1, [])), brushBtn("brush-erase", "Erase", equals(model.ActiveBrush, new BrushTool(2, [])), new BrushTool(2, [])), createElement("div", {
+            className: "toolbar-divider tablet-up",
+        }), createElement("span", createObj(ofArray([["className", "toolbar-cluster tablet-up"], (elems = [brushBtn("brush-glider", "Glider", equals(model.ActiveBrush, new BrushTool(3, [])), new BrushTool(3, [])), brushBtn("brush-orbit", "Orbit", equals(model.ActiveBrush, new BrushTool(4, [])), new BrushTool(4, [])), brushBtn("brush-cross", "Cross", equals(model.ActiveBrush, new BrushTool(5, [])), new BrushTool(5, []))], ["children", reactApi.Children.toArray(Array.from(elems))])]))), brushBtn("brush-euclid", "Euclid", isEucBrush, new BrushTool(6, [model.EucBeats, model.EucSteps, model.EucRotation])), createElement("div", {
+            className: "toolbar-divider tablet-up",
+        }), createElement("div", createObj(ofArray([["className", "toolbar-cluster tablet-up"], (elems_2 = [createElement("span", {
             className: "lcd-label",
             children: "VEL",
-        }), createElement("input", {
+        }), createElement("div", createObj(ofArray([["style", {
+            width: 62,
+        }], (elems_1 = [createElement(StudioSlider, {
             id: "brush-velocity",
-            type: "range",
-            className: "studio-slider amber",
-            style: {
-                width: 56,
-            },
-            min: 1,
-            max: 9,
-            step: 1,
+            minVal: 1,
+            maxVal: 9,
+            stepVal: 1,
             value: model.BrushVelocity,
-            onChange: (ev) => {
-                const value_37 = ev.target.valueAsNumber;
-                if (!(value_37 == null) && !Number.isNaN(value_37)) {
-                    dispatch(new Msg(21, [round(value_37)]));
-                }
+            accentAmber: true,
+            title: "Brush Velocity",
+            onChange: (v) => {
+                dispatch(new Msg(21, [~~round(v)]));
             },
-        }), createElement("span", {
+        })], ["children", reactApi.Children.toArray(Array.from(elems_1))])]))), createElement("span", {
             className: "param-val",
             style: {
                 fontFamily: "var(--font-mono)",
                 fontSize: 11 + "px",
             },
             children: int32ToString(model.BrushVelocity),
-        })], ["children", reactApi.Children.toArray(Array.from(elems))])]))), createElement("div", createObj(ofArray([["className", "toolbar-cluster"], (elems_5 = [createElement("span", {
+        })], ["children", reactApi.Children.toArray(Array.from(elems_2))])])))], ["children", reactApi.Children.toArray(Array.from(elems_3))])]))), createElement("div", createObj(ofArray([["className", "toolbar-cluster"], (elems_9 = [createElement("span", {
             className: "lcd-label",
             children: "RULE",
-        }), createElement("select", createObj(ofArray([["id", "select-margolus-rule"], ["className", "lcd-select"], ["value", ruleToString(pca.Rule)], ["onChange", (ev_1) => {
+        }), createElement("select", createObj(ofArray([["id", "select-margolus-rule"], ["className", "lcd-select"], ["value", ruleToString(pca.Rule)], ["onChange", (ev) => {
             iterate((r) => {
                 dispatch(new Msg(23, [track.Id, r]));
-            }, toArray(ruleFromString(ev_1.target.value)));
-        }], (elems_1 = toList(delay(() => map((r_1) => createElement("option", {
+            }, toArray(ruleFromString(ev.target.value)));
+        }], (elems_4 = toList(delay(() => map((r_1) => createElement("option", {
             value: ruleToString(r_1),
             children: ruleToString(r_1),
-        }), allRules))), ["children", reactApi.Children.toArray(Array.from(elems_1))])]))), createElement("span", {
+        }), allRules))), ["children", reactApi.Children.toArray(Array.from(elems_4))])]))), createElement("span", createObj(ofArray([["className", "toolbar-cluster tablet-up"], (elems_8 = [createElement("span", {
             className: "lcd-label",
             children: "TRIG",
-        }), createElement("select", createObj(ofArray([["id", "select-trigger-mode"], ["className", "lcd-select"], ["value", triggerToString(pca.TriggerMode)], ["onChange", (ev_2) => {
-            dispatch(new Msg(24, [track.Id, triggerFromString(ev_2.target.value)]));
-        }], (elems_2 = [createElement("option", {
+        }), createElement("select", createObj(ofArray([["id", "select-trigger-mode"], ["className", "lcd-select"], ["value", triggerToString(pca.TriggerMode)], ["onChange", (ev_1) => {
+            dispatch(new Msg(24, [track.Id, triggerFromString(ev_1.target.value)]));
+        }], (elems_5 = [createElement("option", {
             value: "Hybrid",
             children: "Hybrid",
         }), createElement("option", {
@@ -437,37 +446,37 @@ export function pcaStageView(model, track, pca, dispatch) {
         }), createElement("option", {
             value: "CollisionTrigger",
             children: "Collision",
-        })], ["children", reactApi.Children.toArray(Array.from(elems_2))])]))), createElement("span", {
+        })], ["children", reactApi.Children.toArray(Array.from(elems_5))])]))), createElement("span", {
             className: "lcd-label",
             children: "OCT",
-        }), createElement("select", createObj(ofArray([["id", "select-octave"], ["className", "lcd-select"], ["value", int32ToString(pca.BaseOctave)], ["onChange", (ev_3) => {
+        }), createElement("select", createObj(ofArray([["id", "select-octave"], ["className", "lcd-select"], ["value", int32ToString(pca.BaseOctave)], ["onChange", (ev_2) => {
             let matchValue_2;
             let outArg = 0;
-            matchValue_2 = [tryParse(ev_3.target.value, 511, false, 32, new FSharpRef(() => outArg, (v_1) => {
+            matchValue_2 = [tryParse(ev_2.target.value, 511, false, 32, new FSharpRef(() => outArg, (v_1) => {
                 outArg = (v_1 | 0);
             })), outArg];
             if (matchValue_2[0]) {
                 dispatch(new Msg(25, [track.Id, matchValue_2[1]]));
             }
-        }], (elems_3 = toList(delay(() => map((o) => createElement("option", {
+        }], (elems_6 = toList(delay(() => map((o) => createElement("option", {
             value: int32ToString(o),
             children: toText(printf("C%d"))(o),
-        }), rangeDouble(1, 1, 6)))), ["children", reactApi.Children.toArray(Array.from(elems_3))])]))), createElement("span", {
-            className: "lcd-label",
+        }), rangeDouble(1, 1, 6)))), ["children", reactApi.Children.toArray(Array.from(elems_6))])]))), createElement("span", {
+            className: "lcd-label desktop-up",
             children: "EVOLVE",
-        }), createElement("select", createObj(ofArray([["id", "select-evolve-every"], ["className", "lcd-select"], ["value", int32ToString(pca.EvolveEvery)], ["onChange", (ev_4) => {
+        }), createElement("select", createObj(ofArray([["id", "select-evolve-every"], ["className", "lcd-select desktop-up"], ["value", int32ToString(pca.EvolveEvery)], ["onChange", (ev_3) => {
             let matchValue_3;
             let outArg_1 = 0;
-            matchValue_3 = [tryParse(ev_4.target.value, 511, false, 32, new FSharpRef(() => outArg_1, (v_3) => {
+            matchValue_3 = [tryParse(ev_3.target.value, 511, false, 32, new FSharpRef(() => outArg_1, (v_3) => {
                 outArg_1 = (v_3 | 0);
             })), outArg_1];
             if (matchValue_3[0]) {
                 dispatch(new Msg(26, [track.Id, matchValue_3[1]]));
             }
-        }], (elems_4 = toList(delay(() => map((n) => createElement("option", {
+        }], (elems_7 = toList(delay(() => map((n) => createElement("option", {
             value: int32ToString(n),
             children: toText(printf("/%d"))(n),
-        }), [1, 2, 4, 8, 16]))), ["children", reactApi.Children.toArray(Array.from(elems_4))])]))), createElement("button", {
+        }), [1, 2, 4, 8, 16]))), ["children", reactApi.Children.toArray(Array.from(elems_7))])])))], ["children", reactApi.Children.toArray(Array.from(elems_8))])]))), createElement("button", {
             id: "btn-phase-overlay",
             className: model.ShowPhaseOverlay ? "hw-btn sm active-steel" : "hw-btn sm",
             onClick: (_arg_1) => {
@@ -476,7 +485,7 @@ export function pcaStageView(model, track, pca, dispatch) {
             children: "2×2",
         }), createElement("button", {
             id: "btn-save-seed",
-            className: "hw-btn sm",
+            className: "hw-btn sm desktop-up",
             title: "Snapshot current lattice as Seed (Gen 0)",
             onClick: (_arg_2) => {
                 dispatch(new Msg(29, [track.Id]));
@@ -496,9 +505,10 @@ export function pcaStageView(model, track, pca, dispatch) {
                 dispatch(new Msg(27, [track.Id]));
             },
             children: "Clear",
-        })], ["children", reactApi.Children.toArray(Array.from(elems_5))])])))], ["children", reactApi.Children.toArray(Array.from(elems_6))])])))), delay(() => {
-            let pat, elems_7;
-            return append(isEucBrush ? ((pat = generate(model.EucBeats, model.EucSteps, model.EucRotation), singleton_1(createElement("div", createObj(ofArray([["className", "euclidean-ribbon"], (elems_7 = [createElement("span", {
+        })], ["children", reactApi.Children.toArray(Array.from(elems_9))])])))], ["children", reactApi.Children.toArray(Array.from(elems_10))])])))), delay(() => {
+            let elems_11;
+            const pat = generate(model.EucBeats, model.EucSteps, model.EucRotation);
+            return append(singleton_1(createElement("div", createObj(ofArray([["className", isEucBrush ? "euclidean-ribbon" : "euclidean-ribbon uhd-only"], (elems_11 = [createElement("span", {
                 style: {
                     color: "var(--amber)",
                     fontWeight: 700,
@@ -507,96 +517,88 @@ export function pcaStageView(model, track, pca, dispatch) {
                 children: "EUCLID SEED",
             }), createElement("span", {
                 children: "Beats:",
-            }), createElement("input", {
-                type: "number",
-                min: 1,
-                max: model.EucSteps,
+            }), createElement(NumericCommitInput, {
+                id: "euc-beats",
                 className: "lcd-input",
-                style: {
-                    width: 36,
-                },
                 value: model.EucBeats,
-                onChange: (ev_5) => {
-                    const value_175 = ev_5.target.valueAsNumber;
-                    if (!(value_175 == null) && !Number.isNaN(value_175)) {
-                        dispatch(new Msg(22, [round(value_175), model.EucSteps, model.EucRotation]));
-                    }
+                minVal: 1,
+                maxVal: model.EucSteps,
+                stepVal: 1,
+                decimals: 0,
+                widthPx: 34,
+                onCommit: (v_5) => {
+                    dispatch(new Msg(22, [~~round(v_5), model.EucSteps, model.EucRotation]));
                 },
             }), createElement("span", {
                 children: "Steps:",
-            }), createElement("input", {
-                type: "number",
-                min: 2,
-                max: 16,
+            }), createElement(NumericCommitInput, {
+                id: "euc-steps",
                 className: "lcd-input",
-                style: {
-                    width: 36,
-                },
                 value: model.EucSteps,
-                onChange: (ev_6) => {
-                    const value_191 = ev_6.target.valueAsNumber;
-                    if (!(value_191 == null) && !Number.isNaN(value_191)) {
-                        dispatch(new Msg(22, [model.EucBeats, round(value_191), model.EucRotation]));
-                    }
+                minVal: 2,
+                maxVal: 16,
+                stepVal: 1,
+                decimals: 0,
+                widthPx: 34,
+                onCommit: (v_6) => {
+                    dispatch(new Msg(22, [model.EucBeats, ~~round(v_6), model.EucRotation]));
                 },
             }), createElement("span", {
                 children: "Rot:",
-            }), createElement("input", {
-                type: "number",
-                min: 0,
-                max: max(0, model.EucSteps - 1),
+            }), createElement(NumericCommitInput, {
+                id: "euc-rot",
                 className: "lcd-input",
-                style: {
-                    width: 34,
-                },
                 value: model.EucRotation,
-                onChange: (ev_7) => {
-                    const value_207 = ev_7.target.valueAsNumber;
-                    if (!(value_207 == null) && !Number.isNaN(value_207)) {
-                        dispatch(new Msg(22, [model.EucBeats, model.EucSteps, round(value_207)]));
-                    }
+                minVal: 0,
+                maxVal: max(0, model.EucSteps - 1),
+                stepVal: 1,
+                decimals: 0,
+                widthPx: 30,
+                onCommit: (v_7) => {
+                    dispatch(new Msg(22, [model.EucBeats, model.EucSteps, ~~round(v_7)]));
                 },
             }), createElement("span", {
                 className: "euc-dots",
                 children: formatPattern(pat),
             }), createElement("span", {
+                className: "tablet-up",
                 style: {
                     color: "var(--text-muted)",
                     marginLeft: "auto",
                     whiteSpace: "nowrap",
                 },
                 children: "Click row to stamp",
-            })], ["children", reactApi.Children.toArray(Array.from(elems_7))])])))))) : empty(), delay(() => {
-                let elems_15, elems_14, elems_13, elems_8, elems_9, elems_10, elems_11, elems_12;
-                return singleton_1(createElement("div", createObj(ofArray([["className", "canvas-well"], (elems_15 = [createElement(LatticeCanvasView, new CanvasProps(track, pca, model.Project.Transport, model.PlayheadStep, model.IsPlaying, model.Direction, model.ShowPhaseOverlay, model.ActiveBrush, model.TriggerFlashes, dispatch)), createElement("div", createObj(ofArray([["className", "conservation-bar"], (elems_14 = [createElement("div", createObj(ofArray([["className", "conservation-stats"], (elems_13 = [createElement("span", createObj(singleton((elems_8 = [createElement("span", {
+            })], ["children", reactApi.Children.toArray(Array.from(elems_11))])])))), delay(() => {
+                let elems_19, elems_18, elems_17, elems_12, elems_13, elems_14, elems_15, elems_16;
+                return singleton_1(createElement("div", createObj(ofArray([["className", "canvas-well"], (elems_19 = [createElement(LatticeCanvasView, new CanvasProps(track, pca, model.Project.Transport, model.PlayheadStep, model.IsPlaying, model.Direction, model.ShowPhaseOverlay, model.ActiveBrush, model.TriggerFlashes, dispatch)), createElement("div", createObj(ofArray([["className", "conservation-bar"], (elems_18 = [createElement("div", createObj(ofArray([["className", "conservation-stats"], (elems_17 = [createElement("span", createObj(singleton((elems_12 = [createElement("span", {
                     className: (phase.tag === 1) ? "led-dot steel" : "led-dot amber",
                     style: {
                         marginRight: 6,
                     },
-                }), (phase.tag === 1) ? "PHASE B · ODD (1,1)" : "PHASE A · EVEN (0,0)"], ["children", reactApi.Children.toArray(Array.from(elems_8))])))), createElement("span", createObj(singleton((elems_9 = ["GEN: ", createElement("span", {
+                }), (phase.tag === 1) ? "PHASE B · ODD (1,1)" : "PHASE A · EVEN (0,0)"], ["children", reactApi.Children.toArray(Array.from(elems_12))])))), createElement("span", createObj(singleton((elems_13 = ["GEN: ", createElement("span", {
                     className: "stat-highlight",
                     children: toText(printf("%+d"))(pca.Grid.Generation),
-                })], ["children", reactApi.Children.toArray(Array.from(elems_9))])))), createElement("span", createObj(singleton((elems_10 = ["CELLS: ", createElement("span", {
+                })], ["children", reactApi.Children.toArray(Array.from(elems_13))])))), createElement("span", createObj(singleton((elems_14 = ["CELLS: ", createElement("span", {
                     className: "stat-highlight",
                     style: {
                         color: "var(--sage)",
                     },
                     children: toText(printf("%d CONSERVED"))(activeCount),
-                })], ["children", reactApi.Children.toArray(Array.from(elems_10))])))), createElement("span", createObj(singleton((elems_11 = ["ENERGY: ", createElement("span", {
+                })], ["children", reactApi.Children.toArray(Array.from(elems_14))])))), createElement("span", createObj(singleton((elems_15 = ["ENERGY: ", createElement("span", {
                     className: "stat-highlight",
                     children: int32ToString(energySum),
-                })], ["children", reactApi.Children.toArray(Array.from(elems_11))])))), createElement("span", createObj(singleton((elems_12 = ["WALLS: ", createElement("span", {
+                })], ["children", reactApi.Children.toArray(Array.from(elems_15))])))), createElement("span", createObj(singleton((elems_16 = ["WALLS: ", createElement("span", {
                     className: "stat-highlight",
                     children: int32ToString(wallCount),
-                })], ["children", reactApi.Children.toArray(Array.from(elems_12))]))))], ["children", reactApi.Children.toArray(Array.from(elems_13))])]))), createElement("span", {
+                })], ["children", reactApi.Children.toArray(Array.from(elems_16))]))))], ["children", reactApi.Children.toArray(Array.from(elems_17))])]))), createElement("span", {
                     style: {
                         color: "var(--text-muted)",
                     },
                     children: ruleDescription(pca.Rule),
-                })], ["children", reactApi.Children.toArray(Array.from(elems_14))])])))], ["children", reactApi.Children.toArray(Array.from(elems_15))])]))));
+                })], ["children", reactApi.Children.toArray(Array.from(elems_18))])])))], ["children", reactApi.Children.toArray(Array.from(elems_19))])]))));
             }));
         }));
-    })), ["children", reactApi.Children.toArray(Array.from(elems_16))])])));
+    })), ["children", reactApi.Children.toArray(Array.from(elems_20))])])));
 }
 
 /**
@@ -620,14 +622,14 @@ export function audioStageView(model, track, clips, dispatch) {
             id: "btn-rec-src-master",
             className: equals(model.RecordSource, new RecordSource(0, [])) ? "hw-btn sm active-amber" : "hw-btn sm",
             onClick: (_arg) => {
-                dispatch(new Msg(54, [new RecordSource(0, [])]));
+                dispatch(new Msg(56, [new RecordSource(0, [])]));
             },
             children: "Master Bus Bounce",
         })), delay(() => append(singleton_1(createElement("button", {
             id: "btn-rec-src-mic",
             className: equals(model.RecordSource, new RecordSource(1, [])) ? "hw-btn sm active-coral" : "hw-btn sm",
             onClick: (_arg_1) => {
-                dispatch(new Msg(54, [new RecordSource(1, [])]));
+                dispatch(new Msg(56, [new RecordSource(1, [])]));
             },
             children: "Live Mic / Line In",
         })), delay(() => append(singleton_1(createElement("button", {
@@ -641,14 +643,14 @@ export function audioStageView(model, track, clips, dispatch) {
             id: "btn-deck-record",
             className: model.IsRecording ? "hw-btn active-coral" : "hw-btn",
             onClick: (_arg_3) => {
-                dispatch(new Msg(55, []));
+                dispatch(new Msg(57, []));
             },
             children: model.IsRecording ? "■ STOP RECORDING" : "● START RECORDING",
         })), delay(() => (model.LastWavAvailable ? singleton_1(createElement("button", {
             id: "btn-deck-download-wav",
             className: "hw-btn active-sage",
             onClick: (_arg_4) => {
-                dispatch(new Msg(60, []));
+                dispatch(new Msg(62, []));
             },
             children: "⬇ Export WAV",
         })) : empty()))))))))))), ["children", reactApi.Children.toArray(Array.from(elems_1))])])))], ["children", reactApi.Children.toArray(Array.from(elems_2))])])))), delay(() => {
@@ -702,19 +704,19 @@ export function audioStageView(model, track, clips, dispatch) {
                     })], ["children", reactApi.Children.toArray(Array.from(elems_4))])]))), createElement("div", createObj(ofArray([["className", "toolbar-cluster"], (elems_5 = [createElement("button", {
                         className: "hw-btn sm active-amber",
                         onClick: (_arg_5) => {
-                            dispatch(new Msg(57, [track.Id, clip.Id]));
+                            dispatch(new Msg(59, [track.Id, clip.Id]));
                         },
                         children: "▶ Play",
                     }), createElement("button", {
                         className: clip.Loop ? "hw-btn sm active-steel" : "hw-btn sm",
                         onClick: (_arg_6) => {
-                            dispatch(new Msg(58, [track.Id, clip.Id]));
+                            dispatch(new Msg(60, [track.Id, clip.Id]));
                         },
                         children: clip.Loop ? "Loop: ON" : "Loop: OFF",
                     }), createElement("button", {
                         className: "hw-btn sm",
                         onClick: (_arg_7) => {
-                            dispatch(new Msg(59, [track.Id, clip.Id]));
+                            dispatch(new Msg(61, [track.Id, clip.Id]));
                         },
                         children: "×",
                     })], ["children", reactApi.Children.toArray(Array.from(elems_5))])])))], ["children", reactApi.Children.toArray(Array.from(elems_6))])]))), createElement("div", createObj(ofArray([["className", "waveform-bars"], (elems_7 = toList(delay(() => collect((matchValue_1) => singleton_1(createElement("div", {

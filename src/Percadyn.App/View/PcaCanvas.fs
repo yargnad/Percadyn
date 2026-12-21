@@ -201,13 +201,13 @@ module PcaCanvas =
         let draggingRef = React.useRef<int>(0) // 0 = none, 1 = left paint, 2 = right erase
         let lastCellRef = React.useRef<(int * int) option>(None)
 
-        let locateCell (ev: MouseEvent) : int * int * bool =
+        let locateCell (clientX: float) (clientY: float) : int * int * bool =
             match canvasRef.current with
             | None -> -1, -1, false
             | Some c ->
                 let rect = c.getBoundingClientRect()
-                let rx = ev.clientX - rect.left
-                let ry = ev.clientY - rect.top
+                let rx = clientX - rect.left
+                let ry = clientY - rect.top
                 let labelW = 46.0
                 let padTop = 10.0
                 let padRight = 12.0
@@ -247,9 +247,11 @@ module PcaCanvas =
                         if isNull el then canvasRef.current <- None
                         else canvasRef.current <- Some (el :?> HTMLCanvasElement))
                     prop.onContextMenu (fun ev -> ev.preventDefault())
-                    prop.onMouseDown (fun ev ->
+                    prop.onPointerDown (fun ev ->
                         ev.preventDefault()
-                        let col, row, inRuler = locateCell ev
+                        let pid : int = ev?pointerId
+                        canvasRef.current |> Option.iter (fun c -> try c?setPointerCapture(pid) |> ignore with _ -> ())
+                        let col, row, inRuler = locateCell ev.clientX ev.clientY
                         if inRuler then
                             p.Dispatch (AuditionRow (p.Track.Id, row))
                         elif ev.button = 2.0 then
@@ -260,8 +262,8 @@ module PcaCanvas =
                             draggingRef.current <- 1
                             lastCellRef.current <- Some (col, row)
                             p.Dispatch (PaintCell (p.Track.Id, col, row, true)))
-                    prop.onMouseMove (fun ev ->
-                        let col, row, inRuler = locateCell ev
+                    prop.onPointerMove (fun ev ->
+                        let col, row, inRuler = locateCell ev.clientX ev.clientY
                         if inRuler then
                             setHover (Some (-1, row))
                         else
@@ -272,8 +274,9 @@ module PcaCanvas =
                                     p.Dispatch (EraseCell (p.Track.Id, col, row))
                                 else
                                     p.Dispatch (PaintCell (p.Track.Id, col, row, false)))
-                    prop.onMouseUp (fun _ -> draggingRef.current <- 0; lastCellRef.current <- None)
-                    prop.onMouseLeave (fun _ -> draggingRef.current <- 0; lastCellRef.current <- None; setHover None)
+                    prop.onPointerUp (fun _ -> draggingRef.current <- 0; lastCellRef.current <- None)
+                    prop.onPointerCancel (fun _ -> draggingRef.current <- 0; lastCellRef.current <- None)
+                    prop.onPointerLeave (fun _ -> draggingRef.current <- 0; lastCellRef.current <- None; setHover None)
                 ]
             ]
         ]
@@ -307,23 +310,30 @@ module PcaCanvas =
                                 brushBtn "brush-note" "Note" (match model.ActiveBrush with PaintNote _ -> true | _ -> false) (PaintNote model.BrushVelocity)
                                 brushBtn "brush-wall" "Wall" (model.ActiveBrush = PaintWall) PaintWall
                                 brushBtn "brush-erase" "Erase" (model.ActiveBrush = Erase) Erase
-                                Html.div [ prop.className "toolbar-divider" ]
-                                brushBtn "brush-glider" "Glider" (model.ActiveBrush = StampGlider) StampGlider
-                                brushBtn "brush-orbit" "Orbit" (model.ActiveBrush = StampOrbit) StampOrbit
-                                brushBtn "brush-cross" "Cross" (model.ActiveBrush = StampCross) StampCross
-                                brushBtn "brush-euclid" "Euclid" isEucBrush (StampEuclidean (model.EucBeats, model.EucSteps, model.EucRotation))
-                                Html.div [ prop.className "toolbar-divider" ]
-                                Html.span [ prop.className "lcd-label"; prop.text "VEL" ]
-                                Html.input [
-                                    prop.id "brush-velocity"
-                                    prop.type'.range
-                                    prop.className "studio-slider amber"
-                                    prop.style [ style.width 56 ]
-                                    prop.min 1; prop.max 9; prop.step 1
-                                    prop.value model.BrushVelocity
-                                    prop.onChange (fun (v: int) -> dispatch (SetBrushVelocity v))
+                                Html.div [ prop.className "toolbar-divider tablet-up" ]
+                                Html.span [
+                                    prop.className "toolbar-cluster tablet-up"
+                                    prop.children [
+                                        brushBtn "brush-glider" "Glider" (model.ActiveBrush = StampGlider) StampGlider
+                                        brushBtn "brush-orbit" "Orbit" (model.ActiveBrush = StampOrbit) StampOrbit
+                                        brushBtn "brush-cross" "Cross" (model.ActiveBrush = StampCross) StampCross
+                                    ]
                                 ]
-                                Html.span [ prop.className "param-val"; prop.style [ style.fontFamily "var(--font-mono)"; style.fontSize 11 ]; prop.text (string model.BrushVelocity) ]
+                                brushBtn "brush-euclid" "Euclid" isEucBrush (StampEuclidean (model.EucBeats, model.EucSteps, model.EucRotation))
+                                Html.div [ prop.className "toolbar-divider tablet-up" ]
+                                Html.div [
+                                    prop.className "toolbar-cluster tablet-up"
+                                    prop.children [
+                                        Html.span [ prop.className "lcd-label"; prop.text "VEL" ]
+                                        Html.div [
+                                            prop.style [ style.width 62 ]
+                                            prop.children [
+                                                Components.StudioSlider("brush-velocity", 1.0, 9.0, 1.0, float model.BrushVelocity, true, Some "Brush Velocity", fun v -> dispatch (SetBrushVelocity (int (Math.Round v))))
+                                            ]
+                                        ]
+                                        Html.span [ prop.className "param-val"; prop.style [ style.fontFamily "var(--font-mono)"; style.fontSize 11 ]; prop.text (string model.BrushVelocity) ]
+                                    ]
+                                ]
                             ]
                         ]
                         Html.div [
@@ -341,37 +351,42 @@ module PcaCanvas =
                                             Html.option [ prop.value (Margolus.ruleToString r); prop.text (Margolus.ruleToString r) ]
                                     ]
                                 ]
-                                Html.span [ prop.className "lcd-label"; prop.text "TRIG" ]
-                                Html.select [
-                                    prop.id "select-trigger-mode"
-                                    prop.className "lcd-select"
-                                    prop.value (ProjectCodec.triggerToString pca.TriggerMode)
-                                    prop.onChange (fun (s: string) -> dispatch (SetTrackTriggerMode (track.Id, ProjectCodec.triggerFromString s)))
+                                Html.span [
+                                    prop.className "toolbar-cluster tablet-up"
                                     prop.children [
-                                        Html.option [ prop.value "Hybrid"; prop.text "Hybrid" ]
-                                        Html.option [ prop.value "ColumnSweep"; prop.text "Sweep" ]
-                                        Html.option [ prop.value "CollisionTrigger"; prop.text "Collision" ]
-                                    ]
-                                ]
-                                Html.span [ prop.className "lcd-label"; prop.text "OCT" ]
-                                Html.select [
-                                    prop.id "select-octave"
-                                    prop.className "lcd-select"
-                                    prop.value (string pca.BaseOctave)
-                                    prop.onChange (fun (s: string) ->
-                                        match Int32.TryParse s with true, v -> dispatch (SetTrackOctave (track.Id, v)) | _ -> ())
-                                    prop.children [ for o in 1 .. 6 do Html.option [ prop.value (string o); prop.text (sprintf "C%d" o) ] ]
-                                ]
-                                Html.span [ prop.className "lcd-label"; prop.text "EVOLVE" ]
-                                Html.select [
-                                    prop.id "select-evolve-every"
-                                    prop.className "lcd-select"
-                                    prop.value (string pca.EvolveEvery)
-                                    prop.onChange (fun (s: string) ->
-                                        match Int32.TryParse s with true, v -> dispatch (SetTrackEvolveEvery (track.Id, v)) | _ -> ())
-                                    prop.children [
-                                        for n in [ 1; 2; 4; 8; 16 ] do
-                                            Html.option [ prop.value (string n); prop.text (sprintf "/%d" n) ]
+                                        Html.span [ prop.className "lcd-label"; prop.text "TRIG" ]
+                                        Html.select [
+                                            prop.id "select-trigger-mode"
+                                            prop.className "lcd-select"
+                                            prop.value (ProjectCodec.triggerToString pca.TriggerMode)
+                                            prop.onChange (fun (s: string) -> dispatch (SetTrackTriggerMode (track.Id, ProjectCodec.triggerFromString s)))
+                                            prop.children [
+                                                Html.option [ prop.value "Hybrid"; prop.text "Hybrid" ]
+                                                Html.option [ prop.value "ColumnSweep"; prop.text "Sweep" ]
+                                                Html.option [ prop.value "CollisionTrigger"; prop.text "Collision" ]
+                                            ]
+                                        ]
+                                        Html.span [ prop.className "lcd-label"; prop.text "OCT" ]
+                                        Html.select [
+                                            prop.id "select-octave"
+                                            prop.className "lcd-select"
+                                            prop.value (string pca.BaseOctave)
+                                            prop.onChange (fun (s: string) ->
+                                                match Int32.TryParse s with true, v -> dispatch (SetTrackOctave (track.Id, v)) | _ -> ())
+                                            prop.children [ for o in 1 .. 6 do Html.option [ prop.value (string o); prop.text (sprintf "C%d" o) ] ]
+                                        ]
+                                        Html.span [ prop.className "lcd-label desktop-up"; prop.text "EVOLVE" ]
+                                        Html.select [
+                                            prop.id "select-evolve-every"
+                                            prop.className "lcd-select desktop-up"
+                                            prop.value (string pca.EvolveEvery)
+                                            prop.onChange (fun (s: string) ->
+                                                match Int32.TryParse s with true, v -> dispatch (SetTrackEvolveEvery (track.Id, v)) | _ -> ())
+                                            prop.children [
+                                                for n in [ 1; 2; 4; 8; 16 ] do
+                                                    Html.option [ prop.value (string n); prop.text (sprintf "/%d" n) ]
+                                            ]
+                                        ]
                                     ]
                                 ]
                                 Html.button [
@@ -382,7 +397,7 @@ module PcaCanvas =
                                 ]
                                 Html.button [
                                     prop.id "btn-save-seed"
-                                    prop.className "hw-btn sm"
+                                    prop.className "hw-btn sm desktop-up"
                                     prop.title "Snapshot current lattice as Seed (Gen 0)"
                                     prop.onClick (fun _ -> dispatch (SaveTrackSeed track.Id))
                                     prop.text "Seed"
@@ -404,38 +419,22 @@ module PcaCanvas =
                     ]
                 ]
 
-                // Contextual Euclidean Rhythm Seed Ribbon when Euclid brush is selected
-                if isEucBrush then
-                    let pat = Euclidean.generate model.EucBeats model.EucSteps model.EucRotation
-                    Html.div [
-                        prop.className "euclidean-ribbon"
-                        prop.children [
-                            Html.span [ prop.style [ style.color "var(--amber)"; style.fontWeight 700; style.whitespace.nowrap ]; prop.text "EUCLID SEED" ]
-                            Html.span [ prop.text "Beats:" ]
-                            Html.input [
-                                prop.type'.number; prop.min 1; prop.max model.EucSteps
-                                prop.className "lcd-input"; prop.style [ style.width 36 ]
-                                prop.value model.EucBeats
-                                prop.onChange (fun (v: int) -> dispatch (SetEuclideanParams (v, model.EucSteps, model.EucRotation)))
-                            ]
-                            Html.span [ prop.text "Steps:" ]
-                            Html.input [
-                                prop.type'.number; prop.min 2; prop.max 16
-                                prop.className "lcd-input"; prop.style [ style.width 36 ]
-                                prop.value model.EucSteps
-                                prop.onChange (fun (v: int) -> dispatch (SetEuclideanParams (model.EucBeats, v, model.EucRotation)))
-                            ]
-                            Html.span [ prop.text "Rot:" ]
-                            Html.input [
-                                prop.type'.number; prop.min 0; prop.max (max 0 (model.EucSteps - 1))
-                                prop.className "lcd-input"; prop.style [ style.width 34 ]
-                                prop.value model.EucRotation
-                                prop.onChange (fun (v: int) -> dispatch (SetEuclideanParams (model.EucBeats, model.EucSteps, v)))
-                            ]
-                            Html.span [ prop.className "euc-dots"; prop.text (Euclidean.formatPattern pat) ]
-                            Html.span [ prop.style [ style.color "var(--text-muted)"; style.marginLeft length.auto; style.whitespace.nowrap ]; prop.text "Click row to stamp" ]
-                        ]
+                // Contextual Euclidean Rhythm Seed Ribbon (always visible on 4K ultrawide, or when Euclid brush is selected)
+                let pat = Euclidean.generate model.EucBeats model.EucSteps model.EucRotation
+                Html.div [
+                    prop.className (if isEucBrush then "euclidean-ribbon" else "euclidean-ribbon uhd-only")
+                    prop.children [
+                        Html.span [ prop.style [ style.color "var(--amber)"; style.fontWeight 700; style.whitespace.nowrap ]; prop.text "EUCLID SEED" ]
+                        Html.span [ prop.text "Beats:" ]
+                        Components.NumericCommitInput("euc-beats", "lcd-input", float model.EucBeats, 1.0, float model.EucSteps, 1.0, 0, Some 34, fun v -> dispatch (SetEuclideanParams (int (Math.Round v), model.EucSteps, model.EucRotation)))
+                        Html.span [ prop.text "Steps:" ]
+                        Components.NumericCommitInput("euc-steps", "lcd-input", float model.EucSteps, 2.0, 16.0, 1.0, 0, Some 34, fun v -> dispatch (SetEuclideanParams (model.EucBeats, int (Math.Round v), model.EucRotation)))
+                        Html.span [ prop.text "Rot:" ]
+                        Components.NumericCommitInput("euc-rot", "lcd-input", float model.EucRotation, 0.0, float (max 0 (model.EucSteps - 1)), 1.0, 0, Some 30, fun v -> dispatch (SetEuclideanParams (model.EucBeats, model.EucSteps, int (Math.Round v))))
+                        Html.span [ prop.className "euc-dots"; prop.text (Euclidean.formatPattern pat) ]
+                        Html.span [ prop.className "tablet-up"; prop.style [ style.color "var(--text-muted)"; style.marginLeft length.auto; style.whitespace.nowrap ]; prop.text "Click row to stamp" ]
                     ]
+                ]
 
                 // Interactive Living Lattice Canvas
                 Html.div [
