@@ -3,7 +3,7 @@ namespace Percadyn.Domain
 /// Curated built-in plugins, WAM2 open-source module definitions, starter presets, and track factories.
 module Presets =
 
-    let appVersion = "1.2.0"
+    let appVersion = "1.2.1"
     let githubRepo = "yargnad/Percadyn"
 
     let defaultOsc : OscSettings = {

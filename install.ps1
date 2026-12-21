@@ -213,7 +213,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process powershell
   }
 
   Write-Ok "============================================================"
-  Write-Ok " Percadyn Studio v1.2.0 installed successfully!"
+  Write-Ok " Percadyn Studio v1.2.1 installed successfully!"
   Write-Ok "============================================================"
   Write-Host "  Start Menu / Desktop : Percadyn Studio"
   Write-Host "  CLI Command          : percadyn-studio"

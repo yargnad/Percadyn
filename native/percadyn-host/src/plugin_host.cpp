@@ -617,19 +617,25 @@ bool PluginHost::processTestBlock(const std::string &pluginId, float *left, floa
                             }
                         }
                     }
-                    inst->start_processing(inst);
+                    static auto emptyInSize = [](const clap_input_events_t *) -> uint32_t { return 0; };
+                    static auto emptyInGet = [](const clap_input_events_t *, uint32_t) -> const void * { return nullptr; };
+                    static auto emptyOutPush = [](const clap_output_events_t *, const void *) -> bool { return true; };
+                    clap_input_events_t inEvents{ nullptr, emptyInSize, emptyInGet };
+                    clap_output_events_t outEvents{ nullptr, emptyOutPush };
+
+                    if (inst->start_processing) inst->start_processing(inst);
                     std::vector<float> outL(numFrames, 0.0f), outR(numFrames, 0.0f);
                     float *inPtrs[2] = { left, right };
                     float *outPtrs[2] = { outL.data(), outR.data() };
                     clap_audio_buffer_t inBuf{ inPtrs, nullptr, 2, 0, 0 };
                     clap_audio_buffer_t outBuf{ outPtrs, nullptr, 2, 0, 0 };
-                    clap_process_t proc{ 0, numFrames, nullptr, &inBuf, &outBuf, 1, 1, nullptr, nullptr };
+                    clap_process_t proc{ 0, numFrames, nullptr, &inBuf, &outBuf, 1, 1, &inEvents, &outEvents };
                     inst->process(inst, &proc);
                     std::copy(outL.begin(), outL.end(), left);
                     std::copy(outR.begin(), outR.end(), right);
-                    inst->stop_processing(inst);
-                    inst->deactivate(inst);
-                    inst->destroy(inst);
+                    if (inst->stop_processing) inst->stop_processing(inst);
+                    if (inst->deactivate) inst->deactivate(inst);
+                    if (inst->destroy) inst->destroy(inst);
                     ok = true;
                 }
             }

@@ -323,9 +323,12 @@ static bool resolvesToLoopback(const std::string &hostname) {
 
 static int runSelfTest(percadyn::PluginHost &host, const fs::path &pluginRoot) {
     std::cout << "[percadyn-host] Running native plugin + OSC self-test (platform=" << percadyn::PluginHost::platformName() << ")\n";
-    auto paths = defaultScanPaths(pluginRoot, {});
+    percadyn::ScanPaths paths;
+    paths.safeScan = true;
+    paths.clap = { (pluginRoot / "clap").string() };
+    paths.ladspa = { (pluginRoot / "ladspa").string() };
     auto found = host.scanAll(paths);
-    std::cout << "[percadyn-host] Discovered " << found.size() << " native plugins:\n";
+    std::cout << "[percadyn-host] Discovered " << found.size() << " bundled self-test plugins:\n";
     for (const auto &p : found) {
         std::cout << "  - [" << p.format << "] " << p.name << " (" << p.pluginId << ") params=" << p.parameters.size() << "\n";
     }
@@ -334,7 +337,7 @@ static int runSelfTest(percadyn::PluginHost &host, const fs::path &pluginRoot) {
         return 1;
     }
 
-    // Generate 256-sample 440Hz sine test buffer and verify DSP processing through every discovered CLAP/LADSPA plugin
+    // Generate 256-sample 440Hz sine test buffer and verify DSP processing through bundled sample CLAP/LADSPA plugins
     constexpr uint32_t N = 256;
     for (const auto &p : found) {
         if (p.format != "CLAP" && p.format != "LADSPA") continue;
@@ -371,7 +374,8 @@ static int runSelfTest(percadyn::PluginHost &host, const fs::path &pluginRoot) {
     std::cout << "  ✓ OSC 1.0 Verified (/percadyn/bpm -> " << decoded[0].args[0].f << ")\n";
 
     // Verify Ignore List skips matching plugins cleanly
-    auto filteredPaths = defaultScanPaths(pluginRoot, { "Analog Warmth" });
+    percadyn::ScanPaths filteredPaths = paths;
+    filteredPaths.ignoredPatterns = { "Analog Warmth" };
     auto filtered = host.scanAll(filteredPaths);
     for (const auto &p : filtered) {
         if (p.name.find("Analog Warmth") != std::string::npos) {
@@ -493,7 +497,7 @@ int main(int argc, char **argv) {
         ? ("http://percadyn.local:" + std::to_string(port))
         : ("http://127.0.0.1:" + std::to_string(port));
 
-    std::cout << "[percadyn-host] v1.2.0 listening on " << baseUrl
+    std::cout << "[percadyn-host] v1.2.1 listening on " << baseUrl
               << " (" << percadyn::PluginHost::platformName()
               << ", " << host.catalog().size() << " native plugins ready, "
               << persistedIgnored.size() << " ignored"
@@ -588,7 +592,7 @@ int main(int argc, char **argv) {
             auto oc = osc.config();
             std::ostringstream oss;
             oss << "{"
-                << "\"version\":\"1.2.0\","
+                << "\"version\":\"1.2.1\","
                 << "\"platform\":\"" << percadyn::PluginHost::platformName() << "\","
                 << "\"audioBackend\":\"native-host\","
                 << "\"scannedCount\":" << host.catalog().size() << ","

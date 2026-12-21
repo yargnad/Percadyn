@@ -65,6 +65,17 @@ typedef struct clap_audio_buffer {
     uint64_t constant_mask;
 } clap_audio_buffer_t;
 
+typedef struct clap_input_events {
+    void *ctx;
+    uint32_t (*size)(const struct clap_input_events *list);
+    const void *(*get)(const struct clap_input_events *list, uint32_t index);
+} clap_input_events_t;
+
+typedef struct clap_output_events {
+    void *ctx;
+    bool (*try_push)(const struct clap_output_events *list, const void *event);
+} clap_output_events_t;
+
 typedef struct clap_process {
     int64_t steady_time;
     uint32_t frames_count;
@@ -73,8 +84,8 @@ typedef struct clap_process {
     clap_audio_buffer_t *audio_outputs;
     uint32_t audio_inputs_count;
     uint32_t audio_outputs_count;
-    const void *in_events;
-    const void *out_events;
+    const clap_input_events_t *in_events;
+    const clap_output_events_t *out_events;
 } clap_process_t;
 
 typedef struct clap_plugin {
