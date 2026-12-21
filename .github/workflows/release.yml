@@ -1,0 +1,76 @@
+name: Build & Publish Percadyn Studio Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Restore tools, test F# domain, and validate JSON schema
+        run: |
+          dotnet tool restore
+          npm ci
+          npm test
+          npm run validate:examples
+
+      - name: Compile Fable UI and build production dist/
+        run: |
+          npm run build
+
+      - name: Build & verify Linux native host self-test
+        run: |
+          cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build native/build -j$(nproc)
+          ./native/build/percadyn-host --self-test
+
+      - name: Assemble self-contained release archive (includes prebuilt dist/)
+        run: |
+          mkdir -p release-stage/percadyn
+          cp -r dist native schemas examples src tests .vscode package.json vite.config.js index.html global.json README.md install.sh install.ps1 release-stage/percadyn/
+          rm -rf release-stage/percadyn/native/build
+          (cd release-stage && zip -rq ../percadyn-studio.zip percadyn)
+
+      - name: Upload GitHub Release assets
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: |
+            percadyn-studio.zip
+            install.sh
+            install.ps1
+
+  verify-native-matrix:
+    needs: package-release
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build & self-test native C++20 host on ${{ matrix.os }}
+        shell: bash
+        run: |
+          cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build native/build --config Release
+          if [ -f native/build/percadyn-host ]; then
+            ./native/build/percadyn-host --self-test
+          else
+            ./native/build/Release/percadyn-host.exe --self-test
+          fi

@@ -156,16 +156,60 @@ static int runSelfTest(percadyn::PluginHost &host, const fs::path &pluginRoot) {
     return 0;
 }
 
+#include <fstream>
+#include <cstdlib>
+
+static std::string mimeTypeFor(const fs::path &p) {
+    const auto ext = p.extension().string();
+    if (ext == ".html") return "text/html; charset=utf-8";
+    if (ext == ".js" || ext == ".mjs") return "application/javascript; charset=utf-8";
+    if (ext == ".css") return "text/css; charset=utf-8";
+    if (ext == ".json") return "application/json; charset=utf-8";
+    if (ext == ".svg") return "image/svg+xml";
+    if (ext == ".png") return "image/png";
+    if (ext == ".wasm") return "application/wasm";
+    if (ext == ".wav") return "audio/wav";
+    return "application/octet-stream";
+}
+
+static bool sendAll(SockFd sock, const char *data, size_t len) {
+    size_t sent = 0;
+    while (sent < len) {
+        int n = static_cast<int>(send(sock, data + sent, static_cast<int>(std::min<size_t>(len - sent, 65536)), 0));
+        if (n <= 0) return false;
+        sent += static_cast<size_t>(n);
+    }
+    return true;
+}
+
+static void openBrowserUrl(const std::string &url) {
+#if defined(__APPLE__)
+    std::string cmd = "open \"" + url + "\" >/dev/null 2>&1 &";
+    std::system(cmd.c_str());
+#elif defined(_WIN32)
+    std::string cmd = "start \"\" \"" + url + "\"";
+    std::system(cmd.c_str());
+#else
+    std::string cmd = "xdg-open \"" + url + "\" >/dev/null 2>&1 &";
+    std::system(cmd.c_str());
+#endif
+}
+
 int main(int argc, char **argv) {
     int port = 47820;
     bool selfTest = false;
-    fs::path pluginRoot = fs::path(argv[0]).parent_path() / "plugins";
+    bool autoOpen = false;
+    fs::path exeDir = fs::path(argv[0]).parent_path();
+    fs::path pluginRoot = exeDir / "plugins";
+    fs::path webDir = exeDir / "web";
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--self-test") selfTest = true;
+        else if (arg == "--open") autoOpen = true;
         else if (arg == "--port" && i + 1 < argc) port = std::stoi(argv[++i]);
         else if (arg == "--plugin-dir" && i + 1 < argc) pluginRoot = argv[++i];
+        else if (arg == "--web-dir" && i + 1 < argc) webDir = argv[++i];
     }
 
     percadyn::PluginHost host;
@@ -174,6 +218,10 @@ int main(int argc, char **argv) {
     }
 
     host.scanAll(defaultScanPaths(pluginRoot));
+
+    std::error_code ec;
+    const bool hasWebDir = fs::exists(webDir / "index.html", ec);
+    const fs::path canonicalWebDir = hasWebDir ? fs::weakly_canonical(webDir, ec) : fs::path{};
 
 #if defined(_WIN32)
     WSADATA wsaData;
@@ -201,16 +249,23 @@ int main(int argc, char **argv) {
         closeSock(server);
         return 1;
     }
-    listen(server, 16);
-    std::cout << "[percadyn-host] Listening on http://127.0.0.1:" << port
+    listen(server, 32);
+
+    const std::string baseUrl = "http://127.0.0.1:" + std::to_string(port);
+    std::cout << "[percadyn-host] Listening on " << baseUrl
               << " (" << percadyn::PluginHost::platformName()
-              << ", " << host.catalog().size() << " native plugins ready)\n" << std::flush;
+              << ", " << host.catalog().size() << " native plugins ready"
+              << (hasWebDir ? ", standalone UI enabled" : ", API-only mode") << ")\n" << std::flush;
+
+    if (autoOpen) {
+        openBrowserUrl(baseUrl);
+    }
 
     while (true) {
         SockFd client = accept(server, nullptr, nullptr);
         if (client == INVALID_SOCKET) continue;
 
-        char buf[8192];
+        char buf[16384];
         int n = static_cast<int>(recv(client, buf, sizeof(buf) - 1, 0));
         if (n <= 0) {
             closeSock(client);
@@ -219,18 +274,29 @@ int main(int argc, char **argv) {
         buf[n] = '\0';
         std::string req(buf, static_cast<size_t>(n));
         std::istringstream iss(req);
-        std::string method, path;
-        iss >> method >> path;
+        std::string method, rawPath;
+        iss >> method >> rawPath;
+
+        // Strip query string
+        std::string path = rawPath;
+        auto qPos = path.find('?');
+        if (qPos != std::string::npos) path = path.substr(0, qPos);
+
+        // Normalize /native-api/* -> /api/* so standalone dist/ works identically to Vite proxy
+        if (path.rfind("/native-api/", 0) == 0) {
+            path = "/api/" + path.substr(12);
+        }
 
         std::string body;
         auto bodyPos = req.find("\r\n\r\n");
         if (bodyPos != std::string::npos) body = req.substr(bodyPos + 4);
 
-        std::string jsonResp = "{\"ok\":true}";
+        std::string payload;
+        std::string contentType = "application/json";
         int status = 200;
 
         if (method == "OPTIONS") {
-            jsonResp = "";
+            payload = "";
             status = 204;
         } else if (path == "/api/health") {
             std::ostringstream oss;
@@ -246,33 +312,62 @@ int main(int argc, char **argv) {
                 oss << "\"" << fmts[i] << "\"";
             }
             oss << "]}";
-            jsonResp = oss.str();
+            payload = oss.str();
         } else if (path == "/api/plugins/scan") {
             auto found = host.scanAll(defaultScanPaths(pluginRoot));
-            jsonResp = serializePlugins(found);
+            payload = serializePlugins(found);
         } else if (path == "/api/plugins/param") {
             std::string slotId = extractJsonStr(body, "slotId");
             std::string pluginId = extractJsonStr(body, "pluginId");
             std::string paramId = extractJsonStr(body, "paramId");
             double val = extractJsonNum(body, "value", 0.5);
             host.setParameter(slotId, pluginId, paramId, val);
-            jsonResp = "{\"ok\":true}";
+            payload = "{\"ok\":true}";
+        } else if (method == "GET" && hasWebDir && path.rfind("/api/", 0) != 0) {
+            std::string rel = (path == "/" || path.empty()) ? "index.html" : path.substr(1);
+            if (rel.find("..") != std::string::npos) {
+                status = 403;
+                payload = "{\"error\":\"Forbidden\"}";
+            } else {
+                fs::path candidate = fs::weakly_canonical(canonicalWebDir / rel, ec);
+                if (ec || !fs::is_regular_file(candidate, ec)) {
+                    candidate = canonicalWebDir / "index.html";
+                }
+                auto relCheck = candidate.lexically_relative(canonicalWebDir);
+                if (relCheck.empty() || relCheck.string().rfind("..", 0) == 0) {
+                    status = 403;
+                    payload = "{\"error\":\"Forbidden\"}";
+                } else {
+                    std::ifstream f(candidate, std::ios::binary);
+                    if (f) {
+                        payload.assign((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+                        contentType = mimeTypeFor(candidate);
+                    } else {
+                        status = 404;
+                        payload = "{\"error\":\"File not found\"}";
+                    }
+                }
+            }
         } else {
             status = 404;
-            jsonResp = "{\"error\":\"Not found\"}";
+            payload = "{\"error\":\"Not found\"}";
         }
 
-        std::ostringstream resp;
-        resp << "HTTP/1.1 " << status << (status == 200 ? " OK" : (status == 204 ? " No Content" : " Not Found")) << "\r\n"
-             << "Access-Control-Allow-Origin: *\r\n"
-             << "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
-             << "Access-Control-Allow-Headers: Content-Type\r\n"
-             << "Content-Type: application/json\r\n"
-             << "Content-Length: " << jsonResp.size() << "\r\n"
-             << "Connection: close\r\n\r\n"
-             << jsonResp;
-        std::string outStr = resp.str();
-        send(client, outStr.c_str(), static_cast<int>(outStr.size()), 0);
+        const char *reason = (status == 200) ? "OK" : (status == 204 ? "No Content" : (status == 403 ? "Forbidden" : "Not Found"));
+        std::ostringstream hdr;
+        hdr << "HTTP/1.1 " << status << " " << reason << "\r\n"
+            << "Access-Control-Allow-Origin: *\r\n"
+            << "Access-Control-Allow-Private-Network: true\r\n"
+            << "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
+            << "Access-Control-Allow-Headers: Content-Type\r\n"
+            << "Content-Type: " << contentType << "\r\n"
+            << "Content-Length: " << payload.size() << "\r\n"
+            << "Connection: close\r\n\r\n";
+        std::string hdrStr = hdr.str();
+        sendAll(client, hdrStr.data(), hdrStr.size());
+        if (!payload.empty()) {
+            sendAll(client, payload.data(), payload.size());
+        }
         closeSock(client);
     }
     return 0;

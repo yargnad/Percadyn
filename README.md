@@ -46,7 +46,31 @@ percadyn/
 
 ---
 
-## Quick Start
+## One-Line Internet Install (macOS, Linux & Windows)
+
+Once pushed to GitHub (e.g. `yargnad/percadyn`) with a tagged release (`v1.0.0`), target machines do **not** need Node.js or .NET installed — the installer downloads the self-contained archive, compiles the native C++20 host + Audio Units / VST3 / CLAP / LV2 / LADSPA bridge locally, runs `--self-test`, and installs app shortcuts:
+
+**macOS & Linux:**
+```bash
+curl -fsSL https://raw.githubusercontent.com/yargnad/percadyn/main/install.sh | bash
+```
+- Creates `~/Applications/Percadyn Studio.app` (macOS) or `~/.local/share/applications/percadyn-studio.desktop` (Linux) + `percadyn-studio` CLI command.
+- Uninstall anytime: `curl -fsSL https://raw.githubusercontent.com/yargnad/percadyn/main/install.sh | bash -s -- --uninstall`
+
+**Windows (PowerShell):**
+```powershell
+irm https://raw.githubusercontent.com/yargnad/percadyn/main/install.ps1 | iex
+```
+- Installs to `%LOCALAPPDATA%\PercadynStudio`, adds `percadyn-studio` to `PATH`, and creates Start Menu & Desktop shortcuts.
+- Uninstall anytime: `.\install.ps1 -Uninstall`
+
+You can also run either script offline against the zip archive directly:
+- macOS / Linux: `bash install.sh --source ./percadyn-studio.zip`
+- Windows: `.\install.ps1 -Source .\percadyn-studio.zip`
+
+---
+
+## Developer Quick Start
 
 ### 1. Run F# Domain Unit Tests & Schema Validation
 ```bash
@@ -54,15 +78,15 @@ npm test
 npm run validate:examples
 ```
 
-### 2. Build & Run the Native Plugin Host (Optional — enables VST3/AU/CLAP/LV2/LADSPA)
+### 2. Build & Run the Standalone Native Host (UI + VST3/AU/CLAP/LV2/LADSPA)
 ```bash
 cmake -S native -B native/build
 cmake --build native/build
 ./native/build/percadyn-host --self-test
-./native/build/percadyn-host --port 47820
+./native/build/percadyn-host --port 47820 --web-dir ./dist --open
 ```
 
-### 3. Compile F# with Fable & Launch Percadyn Studio
+### 3. Compile F# with Fable & Launch Dev Server
 ```bash
 dotnet tool restore
 npm install
