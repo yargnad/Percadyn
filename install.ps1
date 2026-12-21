@@ -38,28 +38,10 @@ if ($Uninstall) {
   exit 0
 }
 
-Write-Info "Installing Percadyn Studio (Windows x64) into $Prefix ..."
+Write-Info "Installing Percadyn Studio (Windows) into $Prefix ..."
 
-# --- 1. Ensure CMake + C++20 Compiler ---
-if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
-  if (Get-Command winget -ErrorAction SilentlyContinue) {
-    Write-Info "Installing CMake via winget..."
-    winget install --id Kitware.CMake -e --accept-source-agreements --accept-package-agreements
-    $env:PATH = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path", "User")
-  } else {
-    throw "CMake is required. Install it from https://cmake.org/download/ and re-run."
-  }
-}
-
-$hasCompiler = (Get-Command cl -ErrorAction SilentlyContinue) -or (Get-Command g++ -ErrorAction SilentlyContinue) -or (Get-Command clang++ -ErrorAction SilentlyContinue)
-if (-not $hasCompiler) {
-  Write-Info "No C++ compiler found in PATH. Installing Visual Studio C++ Build Tools (or LLVM) via winget..."
-  if (Get-Command winget -ErrorAction SilentlyContinue) {
-    winget install --id Microsoft.VisualStudio.2022.BuildTools -e --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended" --accept-source-agreements --accept-package-agreements
-  } else {
-    throw "Please install Visual Studio Build Tools (C++ workload) or MinGW-w64, then re-run."
-  }
-}
+# --- 1. Detect optional local CMake (prebuilt CI binary is used automatically if local build is unavailable) ---
+$HasCmake = [bool](Get-Command cmake -ErrorAction SilentlyContinue)
 
 # --- 2. Download & Extract Archive ---
 $WorkDir = Join-Path $env:TEMP ("percadyn-install-" + [guid]::NewGuid().ToString("N"))
@@ -105,22 +87,70 @@ try {
   }
 
   # --- 4. Compile native C++20 percadyn-host.exe + sample CLAP/LADSPA plugins ---
-  Write-Info "Compiling native C++20 percadyn-host.exe (VST3 / CLAP / LV2)..."
+  # Note: On Windows ARM64, VS Build Tools commonly installs the x64 C++ toolset (which also hosts standard x64 VST3/CLAP plugins).
+  # We try -A x64 first, then -A ARM64, then default generator, and finally fall back to the CI-built Windows x64 binary if no compiler workload is installed.
+  Write-Info "Building native C++20 percadyn-host.exe (VST3 / CLAP / LV2)..."
+  $NativeSrc = Join-Path $SrcRoot "native"
   $BuildDir = Join-Path $WorkDir "native-build"
-  cmake -S (Join-Path $SrcRoot "native") -B $BuildDir -DCMAKE_BUILD_TYPE=Release
-  cmake --build $BuildDir --config Release
+  $BuiltOk = $false
 
-  $HostExe = Get-ChildItem -Path $BuildDir -Recurse -Filter "percadyn-host.exe" | Select-Object -First 1
-  if (-not $HostExe) { throw "Failed to locate compiled percadyn-host.exe" }
+  $Candidates = @(
+    @("-A", "x64"),
+    @("-A", "ARM64"),
+    @()
+  )
+  if ($HasCmake) {
+    foreach ($ArchArgs in $Candidates) {
+      if (Test-Path $BuildDir) { Remove-Item -Recurse -Force $BuildDir }
+      $Label = if ($ArchArgs.Count -gt 0) { $ArchArgs -join " " } else { "default generator" }
+      Write-Info "Configuring CMake ($Label)..."
+      $prevPref = $ErrorActionPreference
+      $ErrorActionPreference = "Continue"
+      & cmake -S $NativeSrc -B $BuildDir @ArchArgs -DCMAKE_BUILD_TYPE=Release
+      $cfgCode = $LASTEXITCODE
+      if ($cfgCode -eq 0) {
+        & cmake --build $BuildDir --config Release
+        $bldCode = $LASTEXITCODE
+      } else {
+        $bldCode = $cfgCode
+      }
+      $ErrorActionPreference = $prevPref
+      if ($bldCode -eq 0) {
+        $BuiltOk = $true
+        break
+      }
+      Write-Info "CMake ($Label) unavailable on this machine; trying next target..."
+    }
+  }
+
+  $HostExe = if ($BuiltOk) { Get-ChildItem -Path $BuildDir -Recurse -Filter "percadyn-host.exe" | Select-Object -First 1 } else { $null }
+
+  if (-not $HostExe) {
+    $PrebuiltUrl = "https://github.com/yargnad/Percadyn/releases/latest/download/percadyn-host-windows-x64.zip"
+    Write-Info "Local C++ workload unavailable; downloading prebuilt Windows host from $PrebuiltUrl ..."
+    $PrebuiltZip = Join-Path $WorkDir "percadyn-host-windows-x64.zip"
+    Invoke-WebRequest -Uri $PrebuiltUrl -OutFile $PrebuiltZip -UseBasicParsing
+    if (Test-Path $BuildDir) { Remove-Item -Recurse -Force $BuildDir }
+    Expand-Archive -Path $PrebuiltZip -DestinationPath $BuildDir -Force
+    $HostExe = Get-ChildItem -Path $BuildDir -Recurse -Filter "percadyn-host.exe" | Select-Object -First 1
+  }
+
+  if (-not $HostExe) { throw "Failed to compile or download percadyn-host.exe" }
 
   Write-Info "Running native plugin self-test..."
   & $HostExe.FullName --self-test
+  if ($LASTEXITCODE -ne 0) { throw "Native plugin self-test failed (exit code $LASTEXITCODE)" }
 
   # --- 5. Install into $Prefix ---
   New-Item -ItemType Directory -Path "$Prefix\web", "$Prefix\plugins", "$Prefix\schemas", "$Prefix\examples" -Force | Out-Null
   Copy-Item $HostExe.FullName "$Prefix\percadyn-host.exe" -Force
   Copy-Item -Recurse -Force "$WebDist\*" "$Prefix\web\"
-  if (Test-Path "$BuildDir\plugins") { Copy-Item -Recurse -Force "$BuildDir\plugins\*" "$Prefix\plugins\" }
+  $BuiltPlugins = Join-Path $HostExe.Directory.FullName "plugins"
+  if (Test-Path $BuiltPlugins) {
+    Copy-Item -Recurse -Force "$BuiltPlugins\*" "$Prefix\plugins\"
+  } elseif (Test-Path "$BuildDir\plugins") {
+    Copy-Item -Recurse -Force "$BuildDir\plugins\*" "$Prefix\plugins\"
+  }
   if (Test-Path "$SrcRoot\schemas") { Copy-Item -Recurse -Force "$SrcRoot\schemas\*" "$Prefix\schemas\" }
   if (Test-Path "$SrcRoot\examples") { Copy-Item -Recurse -Force "$SrcRoot\examples\*" "$Prefix\examples\" }
 

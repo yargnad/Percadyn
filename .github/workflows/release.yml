@@ -76,3 +76,18 @@ jobs:
           else
             ./native/build/Release/percadyn-host.exe --self-test
           fi
+
+      - name: Package & upload prebuilt Windows x64 host binary
+        if: matrix.os == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path win-pkg/plugins -Force | Out-Null
+          Copy-Item native/build/percadyn-host.exe win-pkg/
+          Copy-Item -Recurse native/build/plugins/* win-pkg/plugins/
+          Compress-Archive -Path win-pkg/* -DestinationPath percadyn-host-windows-x64.zip -Force
+
+      - name: Attach Windows x64 host to GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: matrix.os == 'windows-latest' && startsWith(github.ref, 'refs/tags/')
+        with:
+          files: percadyn-host-windows-x64.zip
