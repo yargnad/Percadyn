@@ -308,6 +308,8 @@ body,
 .track-sidebar {
   width: 242px;
   flex-shrink: 0;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   background: var(--bg-panel);
@@ -321,6 +323,7 @@ body,
   padding: 9px 11px;
   border-bottom: 1px solid var(--border-hairline);
   background: rgba(255, 255, 255, 0.015);
+  flex-shrink: 0;
 }
 
 .pane-title {
@@ -334,8 +337,12 @@ body,
 
 .track-list {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 8px;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 8px 8px 24px 8px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -343,6 +350,7 @@ body,
 
 .track-card {
   position: relative;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -398,6 +406,7 @@ body,
   color: var(--text-secondary);
   letter-spacing: 0.05em;
   text-transform: uppercase;
+  flex-shrink: 0;
 }
 
 .format-tag.vst3, .format-tag.au, .format-tag.clap, .format-tag.lv2, .format-tag.ladspa {
@@ -420,18 +429,24 @@ body,
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  min-width: 0;
 }
 
 .track-sub {
   font-family: var(--font-mono);
   font-size: 10px;
   color: var(--text-muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .msr-row {
   display: flex;
   align-items: center;
   gap: 3px;
+  flex-shrink: 0;
 }
 
 .msr-btn {
@@ -472,6 +487,8 @@ body,
 .center-stage {
   flex: 1;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   background: var(--bg-chassis);
@@ -579,14 +596,19 @@ body,
 /* Audio Track Studio Panel */
 .audio-studio-panel {
   flex: 1;
-  padding: 18px;
+  min-height: 0;
+  padding: 18px 18px 36px 18px;
   display: flex;
   flex-direction: column;
   gap: 14px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
 }
 
 .record-deck {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -599,6 +621,7 @@ body,
 }
 
 .clip-card {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1081,6 +1104,8 @@ input[type='range'].studio-slider.amber::-webkit-slider-thumb {
 .stage-slot {
   flex: 1;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
@@ -1091,10 +1116,48 @@ input[type='range'].studio-slider.amber::-webkit-slider-thumb {
   gap: 10px;
 }
 
+.inspector-sidebar {
+  min-height: 0;
+  overflow: hidden;
+}
+
 .inspector-scroll {
+  min-height: 0;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
-  padding: 10px 14px 20px 10px;
+  touch-action: pan-y;
+  padding: 10px 14px 28px 10px;
+}
+
+/* Keep iPad Landscape (1024px–1380px) transport bar cleanly within viewport even when WAV button appears */
+@media (max-width: 1380px) and (min-width: 1024px) {
+  .transport-bar {
+    gap: 6px;
+    padding: 0 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .transport-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .brand-lockup {
+    min-width: auto;
+    gap: 7px;
+  }
+  .brand-sub,
+  .mini-scope-box {
+    display: none !important;
+  }
+  .hw-btn {
+    padding: 0 8px;
+    font-size: 11px;
+  }
+  .track-sidebar {
+    width: 224px;
+  }
+  .inspector-sidebar {
+    width: 286px;
+  }
 }
 
 .track-mini-lattice {
@@ -1239,6 +1302,8 @@ input[type='range'].studio-slider.amber::-webkit-slider-thumb {
     display: flex !important;
     width: 100% !important;
     flex: 1;
+    min-height: 0;
+    overflow: hidden;
     border-left: none;
     border-right: none;
   }
@@ -1246,6 +1311,8 @@ input[type='range'].studio-slider.amber::-webkit-slider-thumb {
   .mixer-dock.mobile-pane-active {
     display: flex !important;
     flex: 1;
+    min-height: 0;
+    overflow: hidden;
     height: auto;
     border-top: none;
   }
@@ -1253,9 +1320,13 @@ input[type='range'].studio-slider.amber::-webkit-slider-thumb {
   .mixer-dock.mobile-pane-active .mixer-channels {
     flex-wrap: wrap;
     align-content: flex-start;
+    min-height: 0;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
     gap: 8px;
-    padding: 10px;
+    padding: 10px 10px 28px 10px;
   }
 
   .mixer-dock.mobile-pane-active .mixer-strip {
