@@ -1,0 +1,11 @@
+{
+  "json.schemas": [
+    {
+      "fileMatch": ["*.percadyn.json", "examples/*.percadyn.json"],
+      "url": "./schemas/percadyn.project.schema.json"
+    }
+  ],
+  "files.associations": {
+    "*.percadyn.json": "json"
+  }
+}

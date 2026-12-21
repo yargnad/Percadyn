@@ -1,0 +1,279 @@
+#include "plugin_abi.hpp"
+
+#include <cmath>
+#include <cstring>
+#include <filesystem>
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#if defined(_WIN32)
+#include <winsock2.h>
+#include <ws2tcpip.h>
+using SockFd = SOCKET;
+static void closeSock(SockFd s) { closesocket(s); }
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+using SockFd = int;
+static constexpr SockFd INVALID_SOCKET = -1;
+static void closeSock(SockFd s) { close(s); }
+#endif
+
+namespace fs = std::filesystem;
+
+static std::string jsonEscape(const std::string &s) {
+    std::string out;
+    out.reserve(s.size() + 4);
+    for (char c : s) {
+        switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default: out += c; break;
+        }
+    }
+    return out;
+}
+
+static std::string serializePlugins(const std::vector<percadyn::PluginRecord> &plugins) {
+    std::ostringstream oss;
+    oss << "{\"plugins\":[";
+    for (size_t i = 0; i < plugins.size(); ++i) {
+        const auto &p = plugins[i];
+        if (i > 0) oss << ",";
+        oss << "{"
+            << "\"pluginId\":\"" << jsonEscape(p.pluginId) << "\","
+            << "\"name\":\"" << jsonEscape(p.name) << "\","
+            << "\"vendor\":\"" << jsonEscape(p.vendor) << "\","
+            << "\"format\":\"" << jsonEscape(p.format) << "\","
+            << "\"isInstrument\":" << (p.isInstrument ? "true" : "false") << ","
+            << "\"category\":\"" << jsonEscape(p.category) << "\","
+            << "\"binaryPath\":\"" << jsonEscape(p.binaryPath) << "\","
+            << "\"parameters\":[";
+        for (size_t j = 0; j < p.parameters.size(); ++j) {
+            const auto &pm = p.parameters[j];
+            if (j > 0) oss << ",";
+            oss << "{"
+                << "\"id\":\"" << jsonEscape(pm.id) << "\","
+                << "\"name\":\"" << jsonEscape(pm.name) << "\","
+                << "\"min\":" << pm.minVal << ","
+                << "\"max\":" << pm.maxVal << ","
+                << "\"defaultValue\":" << pm.defaultVal << ","
+                << "\"unit\":\"" << jsonEscape(pm.unit) << "\""
+                << "}";
+        }
+        oss << "]}";
+    }
+    oss << "]}";
+    return oss.str();
+}
+
+static percadyn::ScanPaths defaultScanPaths(const fs::path &extraPluginRoot) {
+    percadyn::ScanPaths sp;
+    sp.vst3 = { "/Library/Audio/Plug-Ins/VST3", "~/.vst3", "/usr/lib/vst3", "/usr/local/lib/vst3" };
+    sp.au = { "/Library/Audio/Plug-Ins/Components", "~/Library/Audio/Plug-Ins/Components" };
+    sp.clap = { "/Library/Audio/Plug-Ins/CLAP", "~/.clap", "/usr/lib/clap", "/usr/local/lib/clap" };
+    sp.lv2 = { "/Library/Audio/Plug-Ins/LV2", "~/.lv2", "/usr/lib/lv2", "/usr/local/lib/lv2" };
+    sp.ladspa = { "/usr/lib/ladspa", "/usr/local/lib/ladspa", "~/.ladspa" };
+    if (!extraPluginRoot.empty()) {
+        sp.clap.insert(sp.clap.begin(), (extraPluginRoot / "clap").string());
+        sp.ladspa.insert(sp.ladspa.begin(), (extraPluginRoot / "ladspa").string());
+        sp.vst3.insert(sp.vst3.begin(), (extraPluginRoot / "vst3").string());
+        sp.lv2.insert(sp.lv2.begin(), (extraPluginRoot / "lv2").string());
+    }
+    return sp;
+}
+
+static std::string extractJsonStr(const std::string &body, const std::string &key) {
+    std::string needle = "\"" + key + "\"";
+    auto pos = body.find(needle);
+    if (pos == std::string::npos) return "";
+    pos = body.find(':', pos + needle.size());
+    if (pos == std::string::npos) return "";
+    pos = body.find('"', pos + 1);
+    if (pos == std::string::npos) return "";
+    auto end = body.find('"', pos + 1);
+    if (end == std::string::npos) return "";
+    return body.substr(pos + 1, end - pos - 1);
+}
+
+static double extractJsonNum(const std::string &body, const std::string &key, double def) {
+    std::string needle = "\"" + key + "\"";
+    auto pos = body.find(needle);
+    if (pos == std::string::npos) return def;
+    pos = body.find(':', pos + needle.size());
+    if (pos == std::string::npos) return def;
+    try {
+        return std::stod(body.substr(pos + 1));
+    } catch (...) {
+        return def;
+    }
+}
+
+static int runSelfTest(percadyn::PluginHost &host, const fs::path &pluginRoot) {
+    std::cout << "[percadyn-host] Running native plugin self-test (platform=" << percadyn::PluginHost::platformName() << ")\n";
+    auto paths = defaultScanPaths(pluginRoot);
+    auto found = host.scanAll(paths);
+    std::cout << "[percadyn-host] Discovered " << found.size() << " native plugins:\n";
+    for (const auto &p : found) {
+        std::cout << "  - [" << p.format << "] " << p.name << " (" << p.pluginId << ") params=" << p.parameters.size() << "\n";
+    }
+    if (found.size() < 2) {
+        std::cerr << "[percadyn-host] FAIL: Expected at least 2 compiled sample plugins (CLAP + LADSPA)\n";
+        return 1;
+    }
+
+    // Generate 256-sample 440Hz sine test buffer and verify DSP processing through every discovered CLAP/LADSPA plugin
+    constexpr uint32_t N = 256;
+    for (const auto &p : found) {
+        if (p.format != "CLAP" && p.format != "LADSPA") continue;
+        std::vector<float> bufL(N), bufR(N);
+        for (uint32_t i = 0; i < N; ++i) {
+            float s = 0.65f * std::sin(2.0f * 3.14159265f * 440.0f * static_cast<float>(i) / 48000.0f);
+            bufL[i] = s;
+            bufR[i] = s;
+        }
+        host.setParameter("selftest", p.pluginId, "0", 0.75);
+        if (!host.processTestBlock(p.pluginId, bufL.data(), bufR.data(), N, 48000.0)) {
+            std::cerr << "[percadyn-host] FAIL: Audio processing failed for " << p.pluginId << "\n";
+            return 1;
+        }
+        double energy = 0.0;
+        for (float v : bufL) energy += static_cast<double>(v) * v;
+        std::cout << "  ✓ DSP Verified [" << p.format << "] " << p.name << " -> output RMS=" << std::sqrt(energy / N) << "\n";
+        if (energy <= 1e-6) {
+            std::cerr << "[percadyn-host] FAIL: Zero output energy from " << p.pluginId << "\n";
+            return 1;
+        }
+    }
+    std::cout << "[percadyn-host] SELF-TEST PASSED!\n";
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    int port = 47820;
+    bool selfTest = false;
+    fs::path pluginRoot = fs::path(argv[0]).parent_path() / "plugins";
+
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "--self-test") selfTest = true;
+        else if (arg == "--port" && i + 1 < argc) port = std::stoi(argv[++i]);
+        else if (arg == "--plugin-dir" && i + 1 < argc) pluginRoot = argv[++i];
+    }
+
+    percadyn::PluginHost host;
+    if (selfTest) {
+        return runSelfTest(host, pluginRoot);
+    }
+
+    host.scanAll(defaultScanPaths(pluginRoot));
+
+#if defined(_WIN32)
+    WSADATA wsaData;
+    WSAStartup(MAKEWORD(2, 2), &wsaData);
+#endif
+
+    SockFd server = socket(AF_INET, SOCK_STREAM, 0);
+    if (server == INVALID_SOCKET) {
+        std::cerr << "[percadyn-host] Failed to create socket\n";
+        return 1;
+    }
+
+    int opt = 1;
+#if !defined(_WIN32)
+    setsockopt(server, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+#endif
+
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = htons(static_cast<uint16_t>(port));
+
+    if (bind(server, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) < 0) {
+        std::cerr << "[percadyn-host] Failed to bind 127.0.0.1:" << port << "\n";
+        closeSock(server);
+        return 1;
+    }
+    listen(server, 16);
+    std::cout << "[percadyn-host] Listening on http://127.0.0.1:" << port
+              << " (" << percadyn::PluginHost::platformName()
+              << ", " << host.catalog().size() << " native plugins ready)\n" << std::flush;
+
+    while (true) {
+        SockFd client = accept(server, nullptr, nullptr);
+        if (client == INVALID_SOCKET) continue;
+
+        char buf[8192];
+        int n = static_cast<int>(recv(client, buf, sizeof(buf) - 1, 0));
+        if (n <= 0) {
+            closeSock(client);
+            continue;
+        }
+        buf[n] = '\0';
+        std::string req(buf, static_cast<size_t>(n));
+        std::istringstream iss(req);
+        std::string method, path;
+        iss >> method >> path;
+
+        std::string body;
+        auto bodyPos = req.find("\r\n\r\n");
+        if (bodyPos != std::string::npos) body = req.substr(bodyPos + 4);
+
+        std::string jsonResp = "{\"ok\":true}";
+        int status = 200;
+
+        if (method == "OPTIONS") {
+            jsonResp = "";
+            status = 204;
+        } else if (path == "/api/health") {
+            std::ostringstream oss;
+            oss << "{"
+                << "\"version\":\"1.0.0\","
+                << "\"platform\":\"" << percadyn::PluginHost::platformName() << "\","
+                << "\"audioBackend\":\"native-host\","
+                << "\"scannedCount\":" << host.catalog().size() << ","
+                << "\"supportedFormats\":[";
+            auto fmts = percadyn::PluginHost::supportedFormats();
+            for (size_t i = 0; i < fmts.size(); ++i) {
+                if (i > 0) oss << ",";
+                oss << "\"" << fmts[i] << "\"";
+            }
+            oss << "]}";
+            jsonResp = oss.str();
+        } else if (path == "/api/plugins/scan") {
+            auto found = host.scanAll(defaultScanPaths(pluginRoot));
+            jsonResp = serializePlugins(found);
+        } else if (path == "/api/plugins/param") {
+            std::string slotId = extractJsonStr(body, "slotId");
+            std::string pluginId = extractJsonStr(body, "pluginId");
+            std::string paramId = extractJsonStr(body, "paramId");
+            double val = extractJsonNum(body, "value", 0.5);
+            host.setParameter(slotId, pluginId, paramId, val);
+            jsonResp = "{\"ok\":true}";
+        } else {
+            status = 404;
+            jsonResp = "{\"error\":\"Not found\"}";
+        }
+
+        std::ostringstream resp;
+        resp << "HTTP/1.1 " << status << (status == 200 ? " OK" : (status == 204 ? " No Content" : " Not Found")) << "\r\n"
+             << "Access-Control-Allow-Origin: *\r\n"
+             << "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
+             << "Access-Control-Allow-Headers: Content-Type\r\n"
+             << "Content-Type: application/json\r\n"
+             << "Content-Length: " << jsonResp.size() << "\r\n"
+             << "Connection: close\r\n\r\n"
+             << jsonResp;
+        std::string outStr = resp.str();
+        send(client, outStr.c_str(), static_cast<int>(outStr.size()), 0);
+        closeSock(client);
+    }
+    return 0;
+}

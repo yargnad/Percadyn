@@ -1,0 +1,26 @@
+{
+  "name": "percadyn-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Percadyn Studio — Time-Symmetric Permutation Cellular Automata DAW built with F#, Fable, Elmish, Web Audio, and a native VST3/AU/CLAP/LV2/LADSPA plugin host.",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "fable:watch": "dotnet fable watch src/Percadyn.App -o src/Percadyn.App/fable-out --run vite --host 0.0.0.0 --port 5173",
+    "fable:build": "dotnet fable src/Percadyn.App -o src/Percadyn.App/fable-out",
+    "build": "dotnet fable src/Percadyn.App -o src/Percadyn.App/fable-out && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "test": "dotnet test tests/Percadyn.Domain.Tests/Percadyn.Domain.Tests.fsproj",
+    "validate:examples": "node scripts/validate-project.mjs examples/orbital_polyrhythm.percadyn.json"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
+    "vite": "^6.0.11"
+  }
+}

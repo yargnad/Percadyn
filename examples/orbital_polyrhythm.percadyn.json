@@ -1,0 +1,314 @@
+{
+  "$schema": "../schemas/percadyn.project.schema.json",
+  "schemaVersion": "1.0.0",
+  "meta": {
+    "title": "Orbital Polyrhythm",
+    "author": "Percadyn Studio",
+    "description": "Time-symmetric 3-voice Permutation Cellular Automata composition pairing Billiard Ball FM plucks, Single Rotation analog bass, and Euclidean kinetic percussion.",
+    "tags": ["percadyn", "pca", "margolus", "generative", "reversible"],
+    "createdAt": "2026-12-21T16:00:00Z",
+    "updatedAt": "2026-12-21T16:00:00Z"
+  },
+  "audio": {
+    "backend": "hybrid",
+    "nativeHostUrl": "http://127.0.0.1:47820",
+    "sampleRate": 48000,
+    "bufferSize": 256,
+    "bitDepth": 24,
+    "lookaheadMs": 100,
+    "inputDeviceId": "default",
+    "outputDeviceId": "default",
+    "tuningHz": 440,
+    "pluginPaths": {
+      "vst3": [
+        "/Library/Audio/Plug-Ins/VST3",
+        "~/.vst3",
+        "/usr/lib/vst3",
+        "C:\\Program Files\\Common Files\\VST3"
+      ],
+      "au": [
+        "/Library/Audio/Plug-Ins/Components",
+        "~/Library/Audio/Plug-Ins/Components"
+      ],
+      "clap": [
+        "/Library/Audio/Plug-Ins/CLAP",
+        "~/.clap",
+        "/usr/lib/clap",
+        "C:\\Program Files\\Common Files\\CLAP"
+      ],
+      "lv2": [
+        "/Library/Audio/Plug-Ins/LV2",
+        "~/.lv2",
+        "/usr/lib/lv2"
+      ],
+      "ladspa": [
+        "/usr/lib/ladspa",
+        "~/.ladspa"
+      ],
+      "wam2": []
+    }
+  },
+  "transport": {
+    "bpm": 118,
+    "timeSignature": { "numerator": 4, "denominator": 4 },
+    "swing": 0.08,
+    "rootNote": "D",
+    "scale": "Dorian",
+    "metronomeEnabled": false,
+    "countInBars": 1
+  },
+  "tracks": [
+    {
+      "id": "track-fm-bells",
+      "name": "Harmonic Lattice",
+      "kind": "pca",
+      "color": "#E89B3C",
+      "mixer": {
+        "volumeDb": -3.5,
+        "pan": -0.15,
+        "mute": false,
+        "solo": false,
+        "recordArm": false,
+        "monitorInput": false,
+        "sendReverb": 0.38,
+        "sendDelay": 0.28
+      },
+      "pca": {
+        "width": 16,
+        "height": 12,
+        "rule": "BilliardBall",
+        "triggerMode": "Hybrid",
+        "baseOctave": 4,
+        "stepDivision": 4,
+        "evolveEvery": 4,
+        "grid": [
+          "................",
+          "..8.......7.....",
+          "....#...W.......",
+          "......8...#.....",
+          ".7..............",
+          ".......W....8...",
+          "...8............",
+          ".........#......",
+          ".....7........7.",
+          "..........W.....",
+          "..#.............",
+          "................"
+        ]
+      },
+      "instrument": {
+        "format": "BuiltIn",
+        "pluginId": "percadyn.synth.fm-bell",
+        "name": "FM Glass Pluck",
+        "midiChannel": 1,
+        "params": {
+          "harmonicity": 2.0,
+          "modIndex": 3.2,
+          "attack": 0.005,
+          "decay": 0.42,
+          "sustain": 0.12,
+          "release": 0.55,
+          "cutoff": 4200
+        }
+      },
+      "fxChain": [
+        {
+          "id": "fx-bells-eq",
+          "format": "BuiltIn",
+          "pluginId": "percadyn.fx.eq3",
+          "name": "3-Band Parametric EQ",
+          "vendor": "Percadyn",
+          "enabled": true,
+          "mix": 1.0,
+          "params": { "lowGain": -2.0, "midGain": 1.5, "midFreq": 1400, "highGain": 2.5 }
+        },
+        {
+          "id": "fx-bells-delay",
+          "format": "BuiltIn",
+          "pluginId": "percadyn.fx.delay",
+          "name": "Ping-Pong Delay",
+          "vendor": "Percadyn",
+          "enabled": true,
+          "mix": 0.28,
+          "params": { "time": 0.375, "feedback": 0.42, "tone": 3200 }
+        }
+      ]
+    },
+    {
+      "id": "track-analog-bass",
+      "name": "Sub Orbit",
+      "kind": "pca",
+      "color": "#6BA3C7",
+      "mixer": {
+        "volumeDb": -2.0,
+        "pan": 0.0,
+        "mute": false,
+        "solo": false,
+        "recordArm": false,
+        "monitorInput": false,
+        "sendReverb": 0.08,
+        "sendDelay": 0.05
+      },
+      "pca": {
+        "width": 16,
+        "height": 12,
+        "rule": "SingleRotation",
+        "triggerMode": "ColumnSweep",
+        "baseOctave": 2,
+        "stepDivision": 4,
+        "evolveEvery": 8,
+        "grid": [
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "....7.......7...",
+          "................",
+          ".9......8.......",
+          "............#...",
+          "....9...........",
+          "................"
+        ]
+      },
+      "instrument": {
+        "format": "BuiltIn",
+        "pluginId": "percadyn.synth.analog",
+        "name": "Analog Sub Mono",
+        "midiChannel": 2,
+        "params": {
+          "detune": 8,
+          "cutoff": 680,
+          "resonance": 3.5,
+          "attack": 0.01,
+          "decay": 0.28,
+          "sustain": 0.45,
+          "release": 0.22
+        }
+      },
+      "fxChain": [
+        {
+          "id": "fx-bass-drive",
+          "format": "BuiltIn",
+          "pluginId": "percadyn.fx.saturation",
+          "name": "Tape Saturation",
+          "vendor": "Percadyn",
+          "enabled": true,
+          "mix": 0.45,
+          "params": { "drive": 0.35, "tone": 1800 }
+        }
+      ]
+    },
+    {
+      "id": "track-kinetic-perc",
+      "name": "Kinetic Kit",
+      "kind": "pca",
+      "color": "#5BB98C",
+      "mixer": {
+        "volumeDb": -1.5,
+        "pan": 0.1,
+        "mute": false,
+        "solo": false,
+        "recordArm": false,
+        "monitorInput": false,
+        "sendReverb": 0.18,
+        "sendDelay": 0.14
+      },
+      "pca": {
+        "width": 16,
+        "height": 12,
+        "rule": "Critters",
+        "triggerMode": "ColumnSweep",
+        "baseOctave": 3,
+        "stepDivision": 4,
+        "evolveEvery": 16,
+        "grid": [
+          "................",
+          "................",
+          ".7...7...7...7..",
+          "................",
+          "....8.......8...",
+          "................",
+          "..6.....6...6...",
+          "................",
+          "....9.......9...",
+          "................",
+          "9.......9.......",
+          "................"
+        ]
+      },
+      "instrument": {
+        "format": "BuiltIn",
+        "pluginId": "percadyn.synth.percussion",
+        "name": "Kinetic Perc Kit",
+        "midiChannel": 10,
+        "params": {
+          "punch": 0.78,
+          "tone": 0.52,
+          "decay": 0.32
+        }
+      },
+      "fxChain": [
+        {
+          "id": "fx-perc-comp",
+          "format": "BuiltIn",
+          "pluginId": "percadyn.fx.compressor",
+          "name": "Bus Compressor",
+          "vendor": "Percadyn",
+          "enabled": true,
+          "mix": 0.85,
+          "params": { "threshold": -18, "ratio": 4.0, "attack": 0.008, "release": 0.12 }
+        }
+      ]
+    },
+    {
+      "id": "track-audio-rec",
+      "name": "Live Overdub",
+      "kind": "audio",
+      "color": "#D9534F",
+      "mixer": {
+        "volumeDb": 0.0,
+        "pan": 0.0,
+        "mute": false,
+        "solo": false,
+        "recordArm": true,
+        "monitorInput": false,
+        "sendReverb": 0.25,
+        "sendDelay": 0.12
+      },
+      "audioClips": [],
+      "fxChain": [
+        {
+          "id": "fx-rec-eq",
+          "format": "BuiltIn",
+          "pluginId": "percadyn.fx.eq3",
+          "name": "Channel EQ",
+          "vendor": "Percadyn",
+          "enabled": true,
+          "mix": 1.0,
+          "params": { "lowGain": -1.5, "midGain": 0.5, "midFreq": 2200, "highGain": 1.5 }
+        }
+      ]
+    }
+  ],
+  "master": {
+    "volumeDb": -0.5,
+    "limiterEnabled": true,
+    "limiterCeilingDb": -0.3,
+    "auxReverbDecay": 2.6,
+    "auxDelayDivision": "1/8D",
+    "fxChain": [
+      {
+        "id": "fx-master-comp",
+        "format": "BuiltIn",
+        "pluginId": "percadyn.fx.compressor",
+        "name": "Master Glue Comp",
+        "vendor": "Percadyn",
+        "enabled": true,
+        "mix": 0.6,
+        "params": { "threshold": -12, "ratio": 2.5, "attack": 0.015, "release": 0.18 }
+      }
+    ]
+  }
+}

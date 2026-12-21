@@ -1,0 +1,326 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://percadyn.dev/schemas/percadyn.project.schema.json",
+  "title": "Percadyn Project File",
+  "description": "Human-readable, VS Code-lintable DAW & Permutation Cellular Automata project specification for Percadyn Studio.",
+  "type": "object",
+  "required": ["schemaVersion", "meta", "audio", "transport", "tracks", "master"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Path or URI to the Percadyn JSON Schema for editor validation and autocomplete."
+    },
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "Project format semantic version."
+    },
+    "meta": {
+      "type": "object",
+      "description": "Project metadata.",
+      "required": ["title", "author", "createdAt", "updatedAt"],
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "author": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "audio": {
+      "type": "object",
+      "description": "Audio engine, I/O hardware, latency, and native plugin host configuration.",
+      "required": ["backend", "sampleRate", "bufferSize", "lookaheadMs"],
+      "additionalProperties": false,
+      "properties": {
+        "backend": {
+          "type": "string",
+          "enum": ["web-audio", "native-host", "hybrid"],
+          "description": "Audio engine routing mode. 'hybrid' uses native-host for VST3/AU/CLAP/LV2 when connected and falls back cleanly to Web Audio."
+        },
+        "nativeHostUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:47820",
+          "description": "Local percadyn-host HTTP/WebSocket bridge endpoint."
+        },
+        "sampleRate": {
+          "type": "integer",
+          "enum": [44100, 48000, 88200, 96000, 192000],
+          "description": "Engine sample rate in Hz."
+        },
+        "bufferSize": {
+          "type": "integer",
+          "enum": [64, 128, 256, 512, 1024, 2048],
+          "description": "Audio processing block size in samples."
+        },
+        "bitDepth": {
+          "type": "integer",
+          "enum": [16, 24, 32],
+          "default": 24,
+          "description": "Recording and WAV export bit depth."
+        },
+        "lookaheadMs": {
+          "type": "number",
+          "minimum": 20,
+          "maximum": 500,
+          "default": 100,
+          "description": "Web Audio lookahead scheduler window in milliseconds."
+        },
+        "inputDeviceId": {
+          "type": "string",
+          "default": "default",
+          "description": "Selected audio capture device identifier."
+        },
+        "outputDeviceId": {
+          "type": "string",
+          "default": "default",
+          "description": "Selected audio playback device identifier."
+        },
+        "tuningHz": {
+          "type": "number",
+          "minimum": 415,
+          "maximum": 466,
+          "default": 440,
+          "description": "Concert A4 reference frequency in Hz."
+        },
+        "pluginPaths": {
+          "type": "object",
+          "description": "Custom filesystem scan directories per plugin format.",
+          "additionalProperties": false,
+          "properties": {
+            "vst3": { "type": "array", "items": { "type": "string" } },
+            "au": { "type": "array", "items": { "type": "string" } },
+            "clap": { "type": "array", "items": { "type": "string" } },
+            "lv2": { "type": "array", "items": { "type": "string" } },
+            "ladspa": { "type": "array", "items": { "type": "string" } },
+            "wam2": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "transport": {
+      "type": "object",
+      "description": "Global clock, tempo, musical key, and time-symmetry settings.",
+      "required": ["bpm", "timeSignature", "swing", "rootNote", "scale"],
+      "additionalProperties": false,
+      "properties": {
+        "bpm": {
+          "type": "number",
+          "minimum": 20,
+          "maximum": 300,
+          "description": "Project tempo in beats per minute."
+        },
+        "timeSignature": {
+          "type": "object",
+          "required": ["numerator", "denominator"],
+          "additionalProperties": false,
+          "properties": {
+            "numerator": { "type": "integer", "minimum": 1, "maximum": 32 },
+            "denominator": { "type": "integer", "enum": [2, 4, 8, 16] }
+          }
+        },
+        "swing": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.75,
+          "description": "Groove swing ratio (0 = straight, 0.5 = triplet feel)."
+        },
+        "rootNote": {
+          "type": "string",
+          "enum": ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+        },
+        "scale": {
+          "type": "string",
+          "enum": [
+            "Chromatic",
+            "Major",
+            "NaturalMinor",
+            "PentatonicMinor",
+            "PentatonicMajor",
+            "Dorian",
+            "Phrygian",
+            "Lydian",
+            "Mixolydian",
+            "HarmonicMinor",
+            "WholeTone",
+            "Hirajoshi"
+          ]
+        },
+        "metronomeEnabled": { "type": "boolean", "default": false },
+        "countInBars": { "type": "integer", "minimum": 0, "maximum": 4, "default": 1 }
+      }
+    },
+    "tracks": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Ordered list of PCA generative instrument tracks and audio recording tracks.",
+      "items": { "$ref": "#/$defs/track" }
+    },
+    "master": {
+      "type": "object",
+      "description": "Master bus mixer settings, aux buses, and mastering FX chain.",
+      "required": ["volumeDb", "limiterEnabled", "fxChain"],
+      "additionalProperties": false,
+      "properties": {
+        "volumeDb": { "type": "number", "minimum": -60, "maximum": 6 },
+        "limiterEnabled": { "type": "boolean" },
+        "limiterCeilingDb": { "type": "number", "minimum": -12, "maximum": 0, "default": -0.3 },
+        "auxReverbDecay": { "type": "number", "minimum": 0.2, "maximum": 8.0, "default": 2.4 },
+        "auxDelayDivision": {
+          "type": "string",
+          "enum": ["1/4", "1/8", "1/8D", "1/16", "3/16"],
+          "default": "1/8D"
+        },
+        "fxChain": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/pluginSlot" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "track": {
+      "type": "object",
+      "required": ["id", "name", "kind", "color", "mixer", "fxChain"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "kind": { "type": "string", "enum": ["pca", "audio"] },
+        "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "mixer": {
+          "type": "object",
+          "required": ["volumeDb", "pan", "mute", "solo", "recordArm"],
+          "additionalProperties": false,
+          "properties": {
+            "volumeDb": { "type": "number", "minimum": -60, "maximum": 12 },
+            "pan": { "type": "number", "minimum": -1, "maximum": 1 },
+            "mute": { "type": "boolean" },
+            "solo": { "type": "boolean" },
+            "recordArm": { "type": "boolean" },
+            "monitorInput": { "type": "boolean", "default": false },
+            "sendReverb": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.2 },
+            "sendDelay": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.1 }
+          }
+        },
+        "pca": {
+          "type": "object",
+          "description": "Permutation Cellular Automata grid and Margolus neighborhood configuration (for kind='pca').",
+          "required": ["width", "height", "rule", "triggerMode", "baseOctave", "stepDivision", "grid"],
+          "additionalProperties": false,
+          "properties": {
+            "width": { "type": "integer", "minimum": 4, "maximum": 64, "multipleOf": 2 },
+            "height": { "type": "integer", "minimum": 4, "maximum": 32, "multipleOf": 2 },
+            "rule": {
+              "type": "string",
+              "enum": [
+                "SingleRotation",
+                "BilliardBall",
+                "Critters",
+                "Tron",
+                "SwapDiag",
+                "MargolusDiffusion"
+              ],
+              "description": "Strictly bijective 2x2 Margolus block permutation rule."
+            },
+            "triggerMode": {
+              "type": "string",
+              "enum": ["ColumnSweep", "CollisionTrigger", "Hybrid"],
+              "description": "How active cells on the PCA grid trigger musical notes."
+            },
+            "baseOctave": { "type": "integer", "minimum": 1, "maximum": 6 },
+            "stepDivision": {
+              "type": "integer",
+              "enum": [1, 2, 4, 8],
+              "description": "Clock ticks per beat (4 = 16th notes, 2 = 8th notes)."
+            },
+            "evolveEvery": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 32,
+              "default": 4,
+              "description": "How many sequencer steps occur before the PCA grid advances one Margolus generation."
+            },
+            "grid": {
+              "type": "array",
+              "description": "Human-readable ASCII grid rows: '.' = silent, '1'-'9' or '#' = active cell velocity, 'W' = immutable reflector wall.",
+              "items": {
+                "type": "string",
+                "pattern": "^[.#1-9W]+$"
+              }
+            }
+          }
+        },
+        "instrument": {
+          "type": "object",
+          "description": "Sound source for PCA tracks (built-in synth, MIDI out, or native/WAM2 plugin instrument).",
+          "required": ["format", "pluginId", "name", "params"],
+          "additionalProperties": false,
+          "properties": {
+            "format": { "$ref": "#/$defs/pluginFormat" },
+            "pluginId": { "type": "string" },
+            "name": { "type": "string" },
+            "midiChannel": { "type": "integer", "minimum": 1, "maximum": 16, "default": 1 },
+            "midiOutputId": { "type": "string" },
+            "params": {
+              "type": "object",
+              "additionalProperties": { "type": "number" }
+            }
+          }
+        },
+        "audioClips": {
+          "type": "array",
+          "description": "Recorded or imported audio regions (for kind='audio').",
+          "items": {
+            "type": "object",
+            "required": ["id", "name", "startStep", "durationSec", "sampleRate"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string" },
+              "filePath": { "type": "string" },
+              "startStep": { "type": "integer", "minimum": 0 },
+              "durationSec": { "type": "number", "minimum": 0 },
+              "sampleRate": { "type": "integer" },
+              "gainDb": { "type": "number", "minimum": -48, "maximum": 24, "default": 0 },
+              "loop": { "type": "boolean", "default": true }
+            }
+          }
+        },
+        "fxChain": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/pluginSlot" }
+        }
+      }
+    },
+    "pluginFormat": {
+      "type": "string",
+      "enum": ["BuiltIn", "VST3", "AU", "CLAP", "LV2", "LADSPA", "WAM2", "MIDI"]
+    },
+    "pluginSlot": {
+      "type": "object",
+      "required": ["id", "format", "pluginId", "name", "enabled", "mix", "params"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "format": { "$ref": "#/$defs/pluginFormat" },
+        "pluginId": { "type": "string", "description": "Unique identifier, URI (LV2/WAM2), UID (VST3), or CLAP plugin ID." },
+        "name": { "type": "string" },
+        "vendor": { "type": "string" },
+        "binaryPath": { "type": "string", "description": "Optional path to .vst3/.clap/.component/.so bundle on disk." },
+        "enabled": { "type": "boolean" },
+        "mix": { "type": "number", "minimum": 0, "maximum": 1 },
+        "params": {
+          "type": "object",
+          "additionalProperties": { "type": "number" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,425 @@
+import { length, ofArray, map, isEmpty, tryFind } from "../fable_modules/fable-library-js.4.24.0/List.js";
+import { min, max } from "../fable_modules/fable-library-js.4.24.0/Double.js";
+import { PluginFormat, PluginParameterDesc } from "../Percadyn.Domain/Types.js";
+import { tryFind as tryFind_1, toList } from "../fable_modules/fable-library-js.4.24.0/Map.js";
+import { createElement } from "react";
+import { int32ToString, equals, createObj } from "../fable_modules/fable-library-js.4.24.0/Util.js";
+import { Msg } from "../State.js";
+import { paramSlider, formatBadge } from "./Components.js";
+import { reactApi } from "../fable_modules/Feliz.2.9.0/Interop.fs.js";
+import { empty, map as map_1, collect, singleton, append, delay, toList as toList_1 } from "../fable_modules/fable-library-js.4.24.0/Seq.js";
+import { isNullOrEmpty, printf, toText } from "../fable_modules/fable-library-js.4.24.0/String.js";
+import { defaultArg } from "../fable_modules/fable-library-js.4.24.0/Option.js";
+import { tryParse } from "../fable_modules/fable-library-js.4.24.0/Int32.js";
+import { FSharpRef } from "../fable_modules/fable-library-js.4.24.0/Types.js";
+import { rangeDouble } from "../fable_modules/fable-library-js.4.24.0/Range.js";
+import { defaultOf } from "../fable_modules/fable-library-js.4.24.0/Util.js";
+
+function findPluginMeta(catalog, pluginId) {
+    return tryFind((p) => (p.PluginId === pluginId), catalog);
+}
+
+function fxSlotCard(catalog, targetTrackId, slot, dispatch) {
+    let m_1, elems_4, elems_2, elems, elems_1, elems_3;
+    const metaOpt = findPluginMeta(catalog, slot.PluginId);
+    const paramDescs = (metaOpt != null) ? (!isEmpty(metaOpt.Parameters) ? ((m_1 = metaOpt, m_1.Parameters)) : map((tupledArg) => {
+        const k = tupledArg[0];
+        const v = tupledArg[1];
+        return new PluginParameterDesc(k, k, 0, max(1, v * 2), v, "");
+    }, toList(slot.Params))) : map((tupledArg) => {
+        const k = tupledArg[0];
+        const v = tupledArg[1];
+        return new PluginParameterDesc(k, k, 0, max(1, v * 2), v, "");
+    }, toList(slot.Params));
+    return createElement("div", createObj(ofArray([["key", slot.Id], ["className", slot.Enabled ? "rack-module" : "rack-module bypassed"], (elems_4 = [createElement("div", createObj(ofArray([["className", "rack-module-header"], (elems_2 = [createElement("div", createObj(ofArray([["className", "rack-module-title"], (elems = [createElement("button", {
+        className: slot.Enabled ? "hw-btn xs active-sage" : "hw-btn xs",
+        title: "Bypass / Enable",
+        onClick: (_arg) => {
+            dispatch(new Msg(46, [targetTrackId, slot.Id]));
+        },
+        children: "⏻",
+    }), createElement("span", {
+        children: slot.Name,
+        style: {
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+        },
+    }), formatBadge(slot.Format)], ["children", reactApi.Children.toArray(Array.from(elems))])]))), createElement("div", createObj(ofArray([["style", {
+        display: "flex",
+        gap: 2 + "px ",
+    }], (elems_1 = [createElement("button", {
+        className: "hw-btn xs ghost",
+        title: "Move Up",
+        onClick: (_arg_1) => {
+            dispatch(new Msg(49, [targetTrackId, slot.Id, -1]));
+        },
+        children: "▲",
+    }), createElement("button", {
+        className: "hw-btn xs ghost",
+        title: "Move Down",
+        onClick: (_arg_2) => {
+            dispatch(new Msg(49, [targetTrackId, slot.Id, 1]));
+        },
+        children: "▼",
+    }), createElement("button", {
+        className: "hw-btn xs ghost",
+        title: "Remove FX",
+        onClick: (_arg_3) => {
+            dispatch(new Msg(50, [targetTrackId, slot.Id]));
+        },
+        children: "×",
+    })], ["children", reactApi.Children.toArray(Array.from(elems_1))])])))], ["children", reactApi.Children.toArray(Array.from(elems_2))])]))), createElement("div", createObj(ofArray([["className", "rack-module-body"], (elems_3 = toList_1(delay(() => append(singleton(paramSlider(toText(printf("fx-mix-%s"))(slot.Id), "Wet / Dry Mix", 0, 1, 0.01, slot.Mix, "", true, (v_1) => {
+        dispatch(new Msg(47, [targetTrackId, slot.Id, v_1]));
+    })), delay(() => collect((pd) => {
+        const curVal = defaultArg(tryFind_1(pd.Id, slot.Params), pd.DefaultValue);
+        const step = max(0.001, (pd.Max - pd.Min) / 200);
+        return singleton(paramSlider(toText(printf("fx-%s-%s"))(slot.Id)(pd.Id), pd.Name, pd.Min, pd.Max, step, curVal, pd.Unit, false, (v_2) => {
+            dispatch(new Msg(48, [targetTrackId, slot.Id, pd.Id, v_2]));
+        }));
+    }, paramDescs))))), ["children", reactApi.Children.toArray(Array.from(elems_3))])])))], ["children", reactApi.Children.toArray(Array.from(elems_4))])])));
+}
+
+/**
+ * Right-hand Inspector Sidebar (Instrument synth/plugin + Modular FX Chain for selected Track or Master).
+ */
+export function inspectorView(model, selectedTrack, dispatch) {
+    let elems_17, elems_1, elems, elems_16;
+    return createElement("aside", createObj(ofArray([["className", "inspector-sidebar"], (elems_17 = [createElement("div", createObj(ofArray([["className", "pane-header"], (elems_1 = [createElement("span", {
+        className: "pane-title",
+        children: "SIGNAL RACK",
+    }), createElement("div", createObj(ofArray([["style", {
+        display: "flex",
+        gap: 4 + "px ",
+    }], (elems = [createElement("button", {
+        id: "btn-inspect-track",
+        className: !model.InspectorTargetMaster ? "hw-btn xs active-amber" : "hw-btn xs",
+        onClick: (_arg) => {
+            dispatch(new Msg(53, [false]));
+        },
+        children: "Track",
+    }), createElement("button", {
+        id: "btn-inspect-master",
+        className: model.InspectorTargetMaster ? "hw-btn xs active-amber" : "hw-btn xs",
+        onClick: (_arg_1) => {
+            dispatch(new Msg(53, [true]));
+        },
+        children: "Master",
+    })], ["children", reactApi.Children.toArray(Array.from(elems))])])))], ["children", reactApi.Children.toArray(Array.from(elems_1))])]))), createElement("div", createObj(ofArray([["className", "inspector-scroll"], (elems_16 = toList_1(delay(() => {
+        let elems_4, elems_2, elems_3, matchValue_1, elems_14, elems_12, elems_13, inst, metaOpt, paramDescs, m_1, elems_11, elems_6, elems_5, elems_10;
+        if (model.InspectorTargetMaster) {
+            return append(singleton(createElement("div", createObj(ofArray([["className", "rack-module"], (elems_4 = [createElement("div", createObj(ofArray([["className", "rack-module-header"], (elems_2 = [createElement("span", {
+                className: "rack-module-title",
+                children: "Master Bus Limiter & Aux",
+            }), createElement("button", {
+                className: model.Project.Master.LimiterEnabled ? "hw-btn xs active-sage" : "hw-btn xs",
+                onClick: (_arg_2) => {
+                    dispatch(new Msg(40, []));
+                },
+                children: model.Project.Master.LimiterEnabled ? "LIM ON" : "LIM OFF",
+            })], ["children", reactApi.Children.toArray(Array.from(elems_2))])]))), createElement("div", createObj(ofArray([["className", "rack-module-body"], (elems_3 = [paramSlider("master-ceiling", "Limiter Ceiling", -12, 0, 0.1, model.Project.Master.LimiterCeilingDb, "dB", true, (v) => {
+                dispatch(new Msg(41, [v]));
+            }), paramSlider("aux-rev-decay", "Aux Reverb Decay", 0.3, 6, 0.1, model.Project.Master.AuxReverbDecay, "s", false, (v_1) => {
+                dispatch(new Msg(42, [v_1]));
+            })], ["children", reactApi.Children.toArray(Array.from(elems_3))])])))], ["children", reactApi.Children.toArray(Array.from(elems_4))])])))), delay(() => append(map_1((fx) => fxSlotCard(model.PluginCatalog, undefined, fx, dispatch), model.Project.Master.FxChain), delay(() => singleton(createElement("button", {
+                id: "btn-add-master-fx",
+                className: "hw-btn",
+                style: {
+                    width: 100 + "%",
+                },
+                onClick: (_arg_3) => {
+                    dispatch(new Msg(78, ["__master__", false]));
+                },
+                children: "+ Add Master FX / Plugin",
+            }))))));
+        }
+        else {
+            const matchValue = selectedTrack;
+            if (matchValue != null) {
+                const track = matchValue;
+                return append((matchValue_1 = track.Kind, (matchValue_1.tag === 1) ? singleton(createElement("div", createObj(ofArray([["className", "rack-module"], (elems_14 = [createElement("div", createObj(ofArray([["className", "rack-module-header"], (elems_12 = [createElement("span", {
+                    className: "rack-module-title",
+                    children: "Audio Input Strip",
+                }), createElement("span", {
+                    className: "format-tag audio",
+                    children: "AUDIO",
+                })], ["children", reactApi.Children.toArray(Array.from(elems_12))])]))), createElement("div", createObj(ofArray([["className", "rack-module-body"], (elems_13 = [createElement("span", {
+                    style: {
+                        fontSize: 11.5 + "px",
+                        color: "var(--text-secondary)",
+                    },
+                    children: "Recorded takes route directly through the insert FX chain below.",
+                })], ["children", reactApi.Children.toArray(Array.from(elems_13))])])))], ["children", reactApi.Children.toArray(Array.from(elems_14))])])))) : ((inst = matchValue_1.fields[1], (metaOpt = findPluginMeta(model.PluginCatalog, inst.PluginId), (paramDescs = ((metaOpt != null) ? (!isEmpty(metaOpt.Parameters) ? ((m_1 = metaOpt, m_1.Parameters)) : map((tupledArg) => {
+                    const k = tupledArg[0];
+                    const v_2 = tupledArg[1];
+                    return new PluginParameterDesc(k, k, 0, max(1, v_2 * 2), v_2, "");
+                }, toList(inst.Params))) : map((tupledArg) => {
+                    const k = tupledArg[0];
+                    const v_2 = tupledArg[1];
+                    return new PluginParameterDesc(k, k, 0, max(1, v_2 * 2), v_2, "");
+                }, toList(inst.Params))), singleton(createElement("div", createObj(ofArray([["className", "rack-module"], (elems_11 = [createElement("div", createObj(ofArray([["className", "rack-module-header"], (elems_6 = [createElement("div", createObj(ofArray([["className", "rack-module-title"], (elems_5 = [createElement("span", {
+                    className: "led-dot amber",
+                }), createElement("span", {
+                    children: inst.Name,
+                }), formatBadge(inst.Format)], ["children", reactApi.Children.toArray(Array.from(elems_5))])]))), createElement("button", {
+                    id: "btn-swap-instrument",
+                    className: "hw-btn xs",
+                    onClick: (_arg_4) => {
+                        dispatch(new Msg(78, [track.Id, true]));
+                    },
+                    children: "Swap",
+                })], ["children", reactApi.Children.toArray(Array.from(elems_6))])]))), createElement("div", createObj(ofArray([["className", "rack-module-body"], (elems_10 = toList_1(delay(() => {
+                    let elems_9, elems_7, elems_8;
+                    return append(equals(inst.Format, new PluginFormat(7, [])) ? singleton(createElement("div", createObj(ofArray([["style", {
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 8 + "px ",
+                    }], (elems_9 = [createElement("span", {
+                        className: "lcd-label",
+                        children: "MIDI CH",
+                    }), createElement("select", createObj(ofArray([["className", "lcd-select"], ["value", int32ToString(inst.MidiChannel)], ["onChange", (ev) => {
+                        let matchValue_2;
+                        let outArg = 0;
+                        matchValue_2 = [tryParse(ev.target.value, 511, false, 32, new FSharpRef(() => outArg, (v_3) => {
+                            outArg = (v_3 | 0);
+                        })), outArg];
+                        if (matchValue_2[0]) {
+                            dispatch(new Msg(44, [track.Id, matchValue_2[1]]));
+                        }
+                    }], (elems_7 = toList_1(delay(() => map_1((ch) => createElement("option", {
+                        value: int32ToString(ch),
+                        children: toText(printf("Ch %d"))(ch),
+                    }), rangeDouble(1, 1, 16)))), ["children", reactApi.Children.toArray(Array.from(elems_7))])]))), createElement("select", createObj(ofArray([["className", "lcd-select"], ["value", defaultArg(inst.MidiOutputId, "")], ["onChange", (ev_1) => {
+                        const s_1 = ev_1.target.value;
+                        dispatch(new Msg(45, [track.Id, isNullOrEmpty(s_1) ? undefined : s_1]));
+                    }], (elems_8 = toList_1(delay(() => append(singleton(createElement("option", {
+                        value: "",
+                        children: "Auto MIDI Port",
+                    })), delay(() => collect((matchValue_3) => singleton(createElement("option", {
+                        value: matchValue_3[0],
+                        children: matchValue_3[1],
+                    })), model.MidiOutputs))))), ["children", reactApi.Children.toArray(Array.from(elems_8))])])))], ["children", reactApi.Children.toArray(Array.from(elems_9))])])))) : empty(), delay(() => collect((pd) => {
+                        const curVal = defaultArg(tryFind_1(pd.Id, inst.Params), pd.DefaultValue);
+                        const step = max(0.001, (pd.Max - pd.Min) / 200);
+                        return singleton(paramSlider(toText(printf("inst-%s-%s"))(track.Id)(pd.Id), pd.Name, pd.Min, pd.Max, step, curVal, pd.Unit, true, (v_4) => {
+                            dispatch(new Msg(43, [track.Id, pd.Id, v_4]));
+                        }));
+                    }, paramDescs)));
+                })), ["children", reactApi.Children.toArray(Array.from(elems_10))])])))], ["children", reactApi.Children.toArray(Array.from(elems_11))])]))))))))), delay(() => {
+                    let elems_15, arg_3;
+                    return append(singleton(createElement("div", createObj(ofArray([["style", {
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        marginTop: 4,
+                    }], (elems_15 = [createElement("span", {
+                        className: "pane-title",
+                        children: (arg_3 = (length(track.FxChain) | 0), toText(printf("FX CHAIN (%d)"))(arg_3)),
+                    }), createElement("button", {
+                        id: "btn-add-track-fx",
+                        className: "hw-btn xs active-sage",
+                        onClick: (_arg_5) => {
+                            dispatch(new Msg(78, [track.Id, false]));
+                        },
+                        children: "+ Add FX / Plugin",
+                    })], ["children", reactApi.Children.toArray(Array.from(elems_15))])])))), delay(() => map_1((fx_1) => fxSlotCard(model.PluginCatalog, track.Id, fx_1, dispatch), track.FxChain)));
+                }));
+            }
+            else {
+                return singleton(defaultOf());
+            }
+        }
+    })), ["children", reactApi.Children.toArray(Array.from(elems_16))])])))], ["children", reactApi.Children.toArray(Array.from(elems_17))])])));
+}
+
+/**
+ * Bottom Studio Mixing Console.
+ */
+export function mixerDockView(model, dispatch) {
+    let elems_18, elems, elems_17;
+    if (!model.ShowMixer) {
+        return defaultOf();
+    }
+    else {
+        return createElement("section", createObj(ofArray([["className", "mixer-dock"], (elems_18 = [createElement("div", createObj(ofArray([["className", "pane-header"], ["style", {
+            padding: ((5 + "px ") + 12) + "px",
+        }], (elems = [createElement("span", {
+            className: "pane-title",
+            children: "STUDIO MIXER CONSOLE",
+        }), createElement("button", {
+            id: "btn-hide-mixer",
+            className: "hw-btn xs ghost",
+            onClick: (_arg) => {
+                dispatch(new Msg(52, []));
+            },
+            children: "Hide Mixer ▾",
+        })], ["children", reactApi.Children.toArray(Array.from(elems))])]))), createElement("div", createObj(ofArray([["className", "mixer-channels"], (elems_17 = toList_1(delay(() => append(collect((t) => {
+            let elems_11, elems_1, elems_9, elems_2, elems_8, elems_4, elems_3, elems_6, elems_5, arg_1, arg_2, elems_7, elems_10;
+            const lvl = defaultArg(tryFind_1(t.Id, model.TrackLevels), 0);
+            return singleton(createElement("div", createObj(ofArray([["key", t.Id], ["className", "mixer-strip"], ["style", {
+                borderTop: (((2 + "px ") + "solid") + " ") + t.Color,
+            }], (elems_11 = [createElement("div", createObj(ofArray([["style", {
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+            }], (elems_1 = [createElement("span", {
+                className: "mixer-strip-name",
+                children: t.Name,
+            }), createElement("span", {
+                style: {
+                    fontFamily: "var(--font-mono)",
+                    fontSize: 9.5 + "px",
+                    color: "var(--text-muted)",
+                },
+                children: toText(printf("%.1fdB"))(t.Mixer.VolumeDb),
+            })], ["children", reactApi.Children.toArray(Array.from(elems_1))])]))), createElement("div", createObj(ofArray([["className", "fader-meter-wrap"], (elems_9 = [createElement("div", createObj(ofArray([["className", "v-meter"], (elems_2 = [createElement("div", {
+                className: "v-meter-fill",
+                style: {
+                    height: min(100, lvl * 100) + "%",
+                },
+            })], ["children", reactApi.Children.toArray(Array.from(elems_2))])]))), createElement("div", createObj(ofArray([["className", "mixer-controls-col"], (elems_8 = [createElement("div", createObj(ofArray([["className", "param-row"], (elems_4 = [createElement("div", createObj(ofArray([["className", "param-row-head"], (elems_3 = [createElement("span", {
+                children: "VOL",
+            })], ["children", reactApi.Children.toArray(Array.from(elems_3))])]))), createElement("input", {
+                type: "range",
+                className: "studio-slider amber",
+                min: -60,
+                max: 6,
+                step: 0.5,
+                value: t.Mixer.VolumeDb,
+                onChange: (ev) => {
+                    const value_73 = ev.target.valueAsNumber;
+                    if (!(value_73 == null) && !Number.isNaN(value_73)) {
+                        dispatch(new Msg(31, [t.Id, value_73]));
+                    }
+                },
+            })], ["children", reactApi.Children.toArray(Array.from(elems_4))])]))), createElement("div", createObj(ofArray([["className", "param-row"], (elems_6 = [createElement("div", createObj(ofArray([["className", "param-row-head"], (elems_5 = [createElement("span", {
+                children: "PAN",
+            }), createElement("span", {
+                children: (Math.abs(t.Mixer.Pan) < 0.05) ? "C" : ((t.Mixer.Pan < 0) ? ((arg_1 = (Math.abs(t.Mixer.Pan) * 100), toText(printf("L%.0f"))(arg_1))) : ((arg_2 = (t.Mixer.Pan * 100), toText(printf("R%.0f"))(arg_2)))),
+            })], ["children", reactApi.Children.toArray(Array.from(elems_5))])]))), createElement("input", {
+                type: "range",
+                className: "studio-slider",
+                min: -1,
+                max: 1,
+                step: 0.05,
+                value: t.Mixer.Pan,
+                onChange: (ev_1) => {
+                    const value_96 = ev_1.target.valueAsNumber;
+                    if (!(value_96 == null) && !Number.isNaN(value_96)) {
+                        dispatch(new Msg(32, [t.Id, value_96]));
+                    }
+                },
+            })], ["children", reactApi.Children.toArray(Array.from(elems_6))])]))), createElement("div", createObj(ofArray([["style", {
+                display: "flex",
+                gap: 4 + "px ",
+            }], (elems_7 = [createElement("input", {
+                type: "range",
+                className: "studio-slider",
+                title: "Reverb Aux Send",
+                min: 0,
+                max: 1,
+                step: 0.02,
+                value: t.Mixer.SendReverb,
+                onChange: (ev_2) => {
+                    const value_115 = ev_2.target.valueAsNumber;
+                    if (!(value_115 == null) && !Number.isNaN(value_115)) {
+                        dispatch(new Msg(37, [t.Id, value_115]));
+                    }
+                },
+            }), createElement("input", {
+                type: "range",
+                className: "studio-slider",
+                title: "Delay Aux Send",
+                min: 0,
+                max: 1,
+                step: 0.02,
+                value: t.Mixer.SendDelay,
+                onChange: (ev_3) => {
+                    const value_130 = ev_3.target.valueAsNumber;
+                    if (!(value_130 == null) && !Number.isNaN(value_130)) {
+                        dispatch(new Msg(38, [t.Id, value_130]));
+                    }
+                },
+            })], ["children", reactApi.Children.toArray(Array.from(elems_7))])])))], ["children", reactApi.Children.toArray(Array.from(elems_8))])])))], ["children", reactApi.Children.toArray(Array.from(elems_9))])]))), createElement("div", createObj(ofArray([["className", "msr-row"], (elems_10 = [createElement("button", {
+                className: t.Mixer.Mute ? "msr-btn mute-on" : "msr-btn",
+                onClick: (_arg_1) => {
+                    dispatch(new Msg(33, [t.Id]));
+                },
+                children: "M",
+            }), createElement("button", {
+                className: t.Mixer.Solo ? "msr-btn solo-on" : "msr-btn",
+                onClick: (_arg_2) => {
+                    dispatch(new Msg(34, [t.Id]));
+                },
+                children: "S",
+            }), createElement("button", {
+                className: t.Mixer.RecordArm ? "msr-btn arm-on" : "msr-btn",
+                onClick: (_arg_3) => {
+                    dispatch(new Msg(35, [t.Id]));
+                },
+                children: "R",
+            }), createElement("span", {
+                style: {
+                    fontFamily: "var(--font-mono)",
+                    fontSize: 9 + "px",
+                    color: "var(--text-muted)",
+                    marginLeft: "auto",
+                },
+                children: "REV/DEL",
+            })], ["children", reactApi.Children.toArray(Array.from(elems_10))])])))], ["children", reactApi.Children.toArray(Array.from(elems_11))])]))));
+        }, model.Project.Tracks), delay(() => {
+            let elems_16, elems_12, elems_15, elems_13, elems_14, arg_5;
+            return singleton(createElement("div", createObj(ofArray([["className", "mixer-strip master"], (elems_16 = [createElement("div", createObj(ofArray([["style", {
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+            }], (elems_12 = [createElement("span", {
+                className: "mixer-strip-name",
+                style: {
+                    color: "var(--amber)",
+                },
+                children: "MASTER BUS",
+            }), createElement("span", {
+                style: {
+                    fontFamily: "var(--font-mono)",
+                    fontSize: 10 + "px",
+                    color: "var(--amber)",
+                },
+                children: toText(printf("%.1fdB"))(model.Project.Master.VolumeDb),
+            })], ["children", reactApi.Children.toArray(Array.from(elems_12))])]))), createElement("div", createObj(ofArray([["className", "fader-meter-wrap"], (elems_15 = [createElement("div", createObj(ofArray([["className", "v-meter"], (elems_13 = [createElement("div", {
+                className: "v-meter-fill",
+                style: {
+                    height: min(100, model.MasterLevel * 100) + "%",
+                },
+            })], ["children", reactApi.Children.toArray(Array.from(elems_13))])]))), createElement("div", createObj(ofArray([["className", "mixer-controls-col"], (elems_14 = [createElement("input", {
+                id: "master-volume-slider",
+                type: "range",
+                className: "studio-slider amber",
+                min: -60,
+                max: 6,
+                step: 0.5,
+                value: model.Project.Master.VolumeDb,
+                onChange: (ev_4) => {
+                    const value_207 = ev_4.target.valueAsNumber;
+                    if (!(value_207 == null) && !Number.isNaN(value_207)) {
+                        dispatch(new Msg(39, [value_207]));
+                    }
+                },
+            }), createElement("button", {
+                className: model.Project.Master.LimiterEnabled ? "hw-btn xs active-sage" : "hw-btn xs",
+                onClick: (_arg_4) => {
+                    dispatch(new Msg(40, []));
+                },
+                children: toText(printf("Limiter %.1fdB"))(model.Project.Master.LimiterCeilingDb),
+            }), createElement("button", {
+                className: "hw-btn xs",
+                onClick: (_arg_5) => {
+                    dispatch(new Msg(53, [true]));
+                },
+                children: (arg_5 = (length(model.Project.Master.FxChain) | 0), toText(printf("Master FX (%d)"))(arg_5)),
+            })], ["children", reactApi.Children.toArray(Array.from(elems_14))])])))], ["children", reactApi.Children.toArray(Array.from(elems_15))])])))], ["children", reactApi.Children.toArray(Array.from(elems_16))])]))));
+        })))), ["children", reactApi.Children.toArray(Array.from(elems_17))])])))], ["children", reactApi.Children.toArray(Array.from(elems_18))])])));
+    }
+}
+

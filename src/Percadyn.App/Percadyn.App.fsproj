@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Percadyn.Domain/Percadyn.Domain.fsproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="Audio/AudioBridge.fs" />
+    <Compile Include="Audio/NativeBridge.fs" />
+    <Compile Include="State.fs" />
+    <Compile Include="View/Components.fs" />
+    <Compile Include="View/PcaCanvas.fs" />
+    <Compile Include="View/RackAndMixer.fs" />
+    <Compile Include="View/Modals.fs" />
+    <Compile Include="View/AppView.fs" />
+    <Compile Include="Main.fs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Fable.Core" Version="4.3.0" />
+    <PackageReference Include="Fable.Browser.Dom" Version="2.17.0" />
+    <PackageReference Include="Fable.Elmish" Version="4.2.0" />
+    <PackageReference Include="Fable.Elmish.React" Version="4.0.0" />
+    <PackageReference Include="Feliz" Version="2.9.0" />
+  </ItemGroup>
+</Project>
