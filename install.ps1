@@ -26,8 +26,10 @@ $ErrorActionPreference = "Stop"
 function Write-Info($msg) { Write-Host "[percadyn] $msg" -ForegroundColor Yellow }
 function Write-Ok($msg)   { Write-Host "[percadyn] $msg" -ForegroundColor Green }
 
-$StartMenuShortcut = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Percadyn Studio.lnk"
-$DesktopShortcut   = "$env:USERPROFILE\Desktop\Percadyn Studio.lnk"
+$ProgramsDir       = [Environment]::GetFolderPath("Programs")
+$DesktopDir        = [Environment]::GetFolderPath("Desktop")
+$StartMenuShortcut = Join-Path $ProgramsDir "Percadyn Studio.lnk"
+$DesktopShortcut   = if ($DesktopDir) { Join-Path $DesktopDir "Percadyn Studio.lnk" } else { "" }
 
 if ($Uninstall) {
   Write-Info "Uninstalling Percadyn Studio..."
@@ -166,15 +168,22 @@ try {
     [System.Environment]::SetEnvironmentVariable("Path", "$UserPath;$Prefix", "User")
   }
 
-  # Create Start Menu & Desktop Shortcuts
+  # Create Start Menu & Desktop Shortcuts (OneDrive-aware & non-fatal)
   $WshShell = New-Object -ComObject WScript.Shell
   foreach ($LinkPath in @($StartMenuShortcut, $DesktopShortcut)) {
-    $Shortcut = $WshShell.CreateShortcut($LinkPath)
-    $Shortcut.TargetPath = "$Prefix\percadyn-host.exe"
-    $Shortcut.Arguments = "--port $Port --web-dir `"$Prefix\web`" --plugin-dir `"$Prefix\plugins`" --open"
-    $Shortcut.WorkingDirectory = $Prefix
-    $Shortcut.Description = "Percadyn Studio — Time-Symmetric PCA DAW"
-    $Shortcut.Save()
+    if (-not $LinkPath) { continue }
+    $ParentDir = Split-Path -Parent $LinkPath
+    if (-not (Test-Path $ParentDir)) { continue }
+    try {
+      $Shortcut = $WshShell.CreateShortcut($LinkPath)
+      $Shortcut.TargetPath = "$Prefix\percadyn-host.exe"
+      $Shortcut.Arguments = "--port $Port --web-dir `"$Prefix\web`" --plugin-dir `"$Prefix\plugins`" --open"
+      $Shortcut.WorkingDirectory = $Prefix
+      $Shortcut.Description = "Percadyn Studio — Time-Symmetric PCA DAW"
+      $Shortcut.Save()
+    } catch {
+      Write-Info "Skipped shortcut $LinkPath ($($_.Exception.Message))"
+    }
   }
 
   Write-Ok "============================================================"
