@@ -19,24 +19,39 @@ module AppView =
         Html.header [
             prop.className "transport-bar"
             prop.children [
-                // Brand Lockup (2x2 Margolus Icon)
-                Html.div [
-                    prop.className "brand-lockup"
+                // Brand Lockup (2x2 Margolus Icon — morphs & pulses sage with ↑ badge when a newer version is available!)
+                let hasUpdate = model.AvailableUpdate.IsSome
+                let updateTooltip =
+                    match model.AvailableUpdate with
+                    | Some rel -> sprintf "Update available (%s) — click to auto-update Percadyn Studio" rel.TagName
+                    | None -> sprintf "Percadyn Studio v%s — click to check for updates" Presets.appVersion
+                Html.button [
+                    prop.id "btn-brand-update"
+                    prop.type'.button
+                    prop.className (if hasUpdate then "brand-lockup has-update" else "brand-lockup")
+                    prop.title updateTooltip
+                    prop.onClick (fun _ -> dispatch OpenUpdateModal)
                     prop.children [
                         Html.div [
-                            prop.className "brand-mark"
+                            prop.className (if hasUpdate then "brand-mark update-ready" else "brand-mark")
                             prop.children [
-                                Html.span [ prop.className (if phase = Even then "lit" else "") ]
-                                Html.span [ prop.className (if phase = Odd then "lit-alt" else "") ]
-                                Html.span [ prop.className (if phase = Odd then "lit" else "") ]
-                                Html.span [ prop.className (if phase = Even then "lit-alt" else "") ]
+                                Html.span [ prop.className (if hasUpdate then "lit-update" elif phase = Even then "lit" else "") ]
+                                Html.span [ prop.className (if hasUpdate then "lit-update" elif phase = Odd then "lit-alt" else "") ]
+                                Html.span [ prop.className (if hasUpdate then "lit-update" elif phase = Odd then "lit" else "") ]
+                                Html.span [ prop.className (if hasUpdate then "lit-update" elif phase = Even then "lit-alt" else "") ]
+                                if hasUpdate then
+                                    Html.span [ prop.className "brand-update-badge"; prop.text "↑" ]
                             ]
                         ]
                         Html.div [
                             prop.className "brand-text"
                             prop.children [
                                 Html.h1 [ prop.className "brand-title"; prop.text "PERCADYN" ]
-                                Html.div [ prop.className "brand-sub tablet-up"; prop.text "Time-Symmetric PCA DAW" ]
+                                match model.AvailableUpdate with
+                                | Some rel ->
+                                    Html.div [ prop.className "brand-sub update-text"; prop.text (sprintf "UPDATE %s ↑" rel.TagName) ]
+                                | None ->
+                                    Html.div [ prop.className "brand-sub tablet-up"; prop.text (sprintf "v%s · PCA DAW" Presets.appVersion) ]
                             ]
                         ]
                     ]

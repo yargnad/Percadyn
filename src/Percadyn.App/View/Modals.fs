@@ -439,8 +439,190 @@ module Modals =
                                 Html.div [
                                     prop.style [ style.display.flex; style.gap 8 ]
                                     prop.children [
+                                        Html.button [ prop.id "btn-copy-json"; prop.className "hw-btn sm"; prop.onClick (fun _ -> dispatch (CopyText ("project JSON", draftJson))); prop.text "Copy JSON" ]
                                         Html.button [ prop.id "btn-download-json"; prop.className "hw-btn sm"; prop.onClick (fun _ -> dispatch DownloadProjectJson); prop.text "⬇ Download .percadyn.json" ]
                                         Html.button [ prop.id "btn-apply-json"; prop.className "hw-btn sm active-amber"; prop.onClick (fun _ -> dispatch ApplyProjectJsonDraft); prop.text "Validate & Apply Changes" ]
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+
+    let private updateModal (model: Model) (dispatch: Msg -> unit) =
+        let winCmd = "irm \"https://raw.githubusercontent.com/yargnad/Percadyn/main/install.ps1?auto=1\" | iex"
+        let unixCmd = "curl -fsSL \"https://raw.githubusercontent.com/yargnad/Percadyn/main/install.sh?auto=1\" | bash"
+        let releaseOpt = model.AvailableUpdate |> Option.orElse model.LatestRelease
+
+        Html.div [
+            prop.className "modal-backdrop"
+            prop.onClick (fun _ -> if not model.IsUpdating then dispatch CloseModal)
+            prop.children [
+                Html.div [
+                    prop.id "modal-update"
+                    prop.className "modal-card"
+                    prop.style [ style.maxWidth 600 ]
+                    prop.onClick (fun ev -> ev.stopPropagation())
+                    prop.children [
+                        Html.div [
+                            prop.className "modal-header"
+                            prop.children [
+                                Html.div [
+                                    prop.style [ style.display.flex; style.alignItems.center; style.gap 10 ]
+                                    prop.children [
+                                        Html.h2 [ prop.className "modal-title"; prop.text "Percadyn Studio Software Update" ]
+                                        Html.span [
+                                            prop.className (if model.AvailableUpdate.IsSome then "format-tag vst3" else "format-tag")
+                                            prop.text (sprintf "INSTALLED v%s" Presets.appVersion)
+                                        ]
+                                    ]
+                                ]
+                                Html.button [ prop.className "hw-btn sm"; prop.onClick (fun _ -> dispatch CloseModal); prop.text "× Close" ]
+                            ]
+                        ]
+                        Html.div [
+                            prop.className "modal-body"
+                            prop.children [
+                                match model.AvailableUpdate with
+                                | Some rel ->
+                                    Html.div [
+                                        prop.style [
+                                            style.padding (12, 14)
+                                            style.borderRadius 8
+                                            style.backgroundColor "rgba(91, 185, 140, 0.12)"
+                                            style.border (1, borderStyle.solid, "rgba(91, 185, 140, 0.35)")
+                                            style.display.flex
+                                            style.flexDirection.column
+                                            style.gap 6
+                                        ]
+                                        prop.children [
+                                            Html.div [
+                                                prop.style [ style.display.flex; style.alignItems.center; style.justifyContent.spaceBetween ]
+                                                prop.children [
+                                                    Html.span [ prop.style [ style.fontWeight 700; style.fontSize 14; style.color "var(--sage)" ]; prop.text (sprintf "New version available: %s" rel.TagName) ]
+                                                    Html.a [
+                                                        prop.href rel.HtmlUrl
+                                                        prop.target "_blank"
+                                                        prop.style [ style.color "var(--amber)"; style.fontFamily "var(--font-mono)"; style.fontSize 11 ]
+                                                        prop.text "View Release Notes ↗"
+                                                    ]
+                                                ]
+                                            ]
+                                            Html.span [ prop.style [ style.fontSize 12; style.color "var(--text-secondary)" ]; prop.text (sprintf "Upgrade from v%s → %s (%s)." Presets.appVersion rel.TagName rel.Title) ]
+                                            if not (String.IsNullOrWhiteSpace rel.Body) then
+                                                Html.pre [
+                                                    prop.style [
+                                                        style.margin 0
+                                                        style.marginTop 4
+                                                        style.padding 10
+                                                        style.maxHeight 140
+                                                        style.overflowY.auto
+                                                        style.backgroundColor "#0e1013"
+                                                        style.borderRadius 5
+                                                        style.fontFamily "var(--font-mono)"
+                                                        style.fontSize 11
+                                                        style.color "var(--text-secondary)"
+                                                        style.whitespace.prewrap
+                                                    ]
+                                                    prop.text rel.Body
+                                                ]
+                                        ]
+                                    ]
+                                | None ->
+                                    Html.div [
+                                        prop.style [
+                                            style.padding (12, 14)
+                                            style.borderRadius 8
+                                            style.backgroundColor "var(--bg-elevated)"
+                                            style.border (1, borderStyle.solid, "var(--border-hairline)")
+                                            style.display.flex
+                                            style.alignItems.center
+                                            style.justifyContent.spaceBetween
+                                        ]
+                                        prop.children [
+                                            Html.div [
+                                                prop.style [ style.display.flex; style.flexDirection.column; style.gap 3 ]
+                                                prop.children [
+                                                    Html.span [ prop.style [ style.fontWeight 700; style.fontSize 13.5 ]; prop.text (sprintf "Percadyn Studio v%s is up to date" Presets.appVersion) ]
+                                                    match releaseOpt with
+                                                    | Some r -> Html.span [ prop.style [ style.fontSize 11.5; style.color "var(--text-secondary)" ]; prop.text (sprintf "Latest GitHub release: %s" r.TagName) ]
+                                                    | None -> Html.span [ prop.style [ style.fontSize 11.5; style.color "var(--text-secondary)" ]; prop.text "Checks github.com/yargnad/Percadyn releases automatically." ]
+                                                ]
+                                            ]
+                                            Html.button [
+                                                prop.id "btn-check-updates-now"
+                                                prop.className "hw-btn sm"
+                                                prop.onClick (fun _ -> dispatch CheckForUpdates)
+                                                prop.text (if model.IsCheckingUpdate then "Checking..." else "↻ Check Now")
+                                            ]
+                                        ]
+                                    ]
+
+                                match model.UpdateStatusMsg with
+                                | Some st ->
+                                    Html.div [
+                                        prop.style [
+                                            style.padding (10, 12)
+                                            style.borderRadius 6
+                                            style.backgroundColor "rgba(232, 155, 60, 0.12)"
+                                            style.border (1, borderStyle.solid, "rgba(232, 155, 60, 0.35)")
+                                            style.fontFamily "var(--font-mono)"
+                                            style.fontSize 11.5
+                                            style.color "var(--text-primary)"
+                                        ]
+                                        prop.text st
+                                    ]
+                                | None -> Html.none
+
+                                // Manual one-line copyable commands
+                                Html.div [
+                                    prop.style [ style.display.flex; style.flexDirection.column; style.gap 8 ]
+                                    prop.children [
+                                        Html.span [ prop.className "field-label"; prop.text "Manual One-Line Update Commands" ]
+                                        Html.div [
+                                            prop.style [ style.display.flex; style.alignItems.center; style.gap 6 ]
+                                            prop.children [
+                                                Html.input [ prop.className "field-input"; prop.readOnly true; prop.value winCmd ]
+                                                Html.button [ prop.className "hw-btn sm"; prop.onClick (fun _ -> dispatch (CopyText ("Windows update command", winCmd))); prop.text "Copy Win" ]
+                                            ]
+                                        ]
+                                        Html.div [
+                                            prop.style [ style.display.flex; style.alignItems.center; style.gap 6 ]
+                                            prop.children [
+                                                Html.input [ prop.className "field-input"; prop.readOnly true; prop.value unixCmd ]
+                                                Html.button [ prop.className "hw-btn sm"; prop.onClick (fun _ -> dispatch (CopyText ("macOS/Linux update command", unixCmd))); prop.text "Copy Mac/Linux" ]
+                                            ]
+                                        ]
+                                    ]
+                                ]
+                            ]
+                        ]
+                        Html.div [
+                            prop.className "modal-footer"
+                            prop.children [
+                                Html.span [
+                                    prop.style [ style.fontFamily "var(--font-mono)"; style.fontSize 11; style.color "var(--text-secondary)" ]
+                                    prop.text (match model.NativeHost with Some h -> sprintf "Host connected (%s v%s) — auto-update ready" h.Platform h.Version | None -> "Connect local percadyn-host to enable 1-click auto-update")
+                                ]
+                                Html.div [
+                                    prop.style [ style.display.flex; style.gap 8 ]
+                                    prop.children [
+                                        Html.button [
+                                            prop.id "btn-recheck-updates"
+                                            prop.className "hw-btn sm"
+                                            prop.onClick (fun _ -> dispatch CheckForUpdates)
+                                            prop.text (if model.IsCheckingUpdate then "Checking..." else "↻ Check Again")
+                                        ]
+                                        if model.NativeHost.IsSome then
+                                            Html.button [
+                                                prop.id "btn-trigger-autoupdate"
+                                                prop.className "hw-btn sm active-sage"
+                                                prop.disabled model.IsUpdating
+                                                prop.onClick (fun _ -> dispatch TriggerAutoUpdate)
+                                                prop.text (if model.IsUpdating then "Updating..." else "⚡ Auto-Update & Relaunch")
+                                            ]
                                     ]
                                 ]
                             ]
@@ -456,3 +638,4 @@ module Modals =
         | PluginBrowserModal (tid, forInst, fmt, q) -> pluginBrowserModal model tid forInst fmt q dispatch
         | SettingsModal tab -> settingsModal model tab dispatch
         | ProjectJsonModal (draft, err) -> projectJsonModal draft err dispatch
+        | UpdateModal -> updateModal model dispatch

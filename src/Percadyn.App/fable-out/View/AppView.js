@@ -2,14 +2,15 @@ import { bind, orElse, toArray, map, defaultArg } from "../fable_modules/fable-l
 import { countActive, ruleToString, phaseForGeneration } from "../Percadyn.Domain/Margolus.js";
 import { createElement } from "react";
 import { equals, createObj } from "../fable_modules/fable-library-js.4.24.0/Util.js";
+import { collect, map as map_1, iterate, empty, singleton, append, delay, toList } from "../fable_modules/fable-library-js.4.24.0/Seq.js";
+import { printf, toText } from "../fable_modules/fable-library-js.4.24.0/String.js";
+import { appVersion } from "../Percadyn.Domain/Presets.js";
+import { MobileTab, Msg } from "../State.js";
 import { PlayDirection, MargolusPhase } from "../Percadyn.Domain/Types.js";
 import { reactApi } from "../fable_modules/Feliz.2.9.0/Interop.fs.js";
 import { tryHead, tryFind as tryFind_1, length, ofArray } from "../fable_modules/fable-library-js.4.24.0/List.js";
-import { collect, map as map_1, iterate, empty, singleton, append, delay, toList } from "../fable_modules/fable-library-js.4.24.0/Seq.js";
-import { MobileTab, Msg } from "../State.js";
 import { miniLatticePreview, formatBadge, miniScope, NumericCommitInput } from "./Components.js";
 import { allScales, scaleFromString, scaleToString, allPitchClasses, pitchClassFromString, pitchClassToString } from "../Percadyn.Domain/Theory.js";
-import { printf, toText } from "../fable_modules/fable-library-js.4.24.0/String.js";
 import { tryFind } from "../fable_modules/fable-library-js.4.24.0/Map.js";
 import { defaultOf } from "../fable_modules/fable-library-js.4.24.0/Util.js";
 import { min } from "../fable_modules/fable-library-js.4.24.0/Double.js";
@@ -18,189 +19,219 @@ import { mixerDockView, inspectorView } from "./RackAndMixer.js";
 import { render as render_1 } from "./Modals.js";
 
 function transportBar(model, selectedPca, dispatch) {
-    let elems_16, elems_2, elems, elems_1, elems_3, elems_12, elems_4, elems_8, elems_7, elems_5, elems_6, elems_9, elems_10, arg_1, elems_11, arg_2, elems_15;
+    let elems_16;
     const gen = defaultArg(map((p) => p.Grid.Generation, selectedPca), 0) | 0;
     const phase = phaseForGeneration(gen);
-    return createElement("header", createObj(ofArray([["className", "transport-bar"], (elems_16 = [createElement("div", createObj(ofArray([["className", "brand-lockup"], (elems_2 = [createElement("div", createObj(ofArray([["className", "brand-mark"], (elems = [createElement("span", {
-        className: equals(phase, new MargolusPhase(0, [])) ? "lit" : "",
-    }), createElement("span", {
-        className: equals(phase, new MargolusPhase(1, [])) ? "lit-alt" : "",
-    }), createElement("span", {
-        className: equals(phase, new MargolusPhase(1, [])) ? "lit" : "",
-    }), createElement("span", {
-        className: equals(phase, new MargolusPhase(0, [])) ? "lit-alt" : "",
-    })], ["children", reactApi.Children.toArray(Array.from(elems))])]))), createElement("div", createObj(ofArray([["className", "brand-text"], (elems_1 = [createElement("h1", {
-        className: "brand-title",
-        children: "PERCADYN",
-    }), createElement("div", {
-        className: "brand-sub tablet-up",
-        children: "Time-Symmetric PCA DAW",
-    })], ["children", reactApi.Children.toArray(Array.from(elems_1))])])))], ["children", reactApi.Children.toArray(Array.from(elems_2))])]))), createElement("div", createObj(ofArray([["className", "transport-group"], (elems_3 = toList(delay(() => append(singleton(createElement("button", {
-        id: "btn-play-reverse",
-        className: (model.IsPlaying && equals(model.Direction, new PlayDirection(1, []))) ? "hw-btn active-steel" : "hw-btn",
-        title: "Play Backward in Time (Exact Margolus Inverse)",
-        onClick: (_arg) => {
-            dispatch(new Msg(1, [new PlayDirection(1, [])]));
-        },
-        children: "◀ REV",
-    })), delay(() => append(singleton(createElement("button", {
-        id: "btn-stop",
-        className: "hw-btn",
-        title: "Stop Transport",
-        onClick: (_arg_1) => {
-            dispatch(new Msg(2, []));
-        },
-        children: "■",
-    })), delay(() => append(singleton(createElement("button", {
-        id: "btn-play-forward",
-        className: (model.IsPlaying && equals(model.Direction, new PlayDirection(0, []))) ? "hw-btn active-amber" : "hw-btn",
-        title: "Play Forward",
-        onClick: (_arg_2) => {
-            dispatch(new Msg(1, [new PlayDirection(0, [])]));
-        },
-        children: "▶ PLAY",
-    })), delay(() => append(singleton(createElement("div", {
-        className: "toolbar-divider tablet-up",
-    })), delay(() => append(singleton(createElement("button", {
-        id: "btn-step-back",
-        className: "hw-btn sm tablet-up",
-        title: "Step -1 Generation (Inverse)",
-        onClick: (_arg_3) => {
-            dispatch(new Msg(3, [new PlayDirection(1, [])]));
-        },
-        children: "⏮ -1",
-    })), delay(() => append(singleton(createElement("button", {
-        id: "btn-step-forward",
-        className: "hw-btn sm tablet-up",
-        title: "Step +1 Generation (Forward)",
-        onClick: (_arg_4) => {
-            dispatch(new Msg(3, [new PlayDirection(0, [])]));
-        },
-        children: "+1 ⏭",
-    })), delay(() => append(singleton(createElement("button", {
-        id: "btn-reset-seed",
-        className: "hw-btn sm desktop-up",
-        title: "Restore All Lattices to Seed (Generation 0)",
-        onClick: (_arg_5) => {
-            dispatch(new Msg(4, []));
-        },
-        children: "↺ SEED",
-    })), delay(() => append(singleton(createElement("div", {
-        className: "toolbar-divider",
-    })), delay(() => append(singleton(createElement("button", {
-        id: "btn-header-record",
-        className: model.IsRecording ? "hw-btn active-coral" : "hw-btn",
-        title: "Record Master Bus or Armed Mic Input to WAV",
-        onClick: (_arg_6) => {
-            dispatch(new Msg(57, []));
-        },
-        children: model.IsRecording ? "■ REC" : "● REC",
-    })), delay(() => (model.LastWavAvailable ? singleton(createElement("button", {
-        id: "btn-header-wav",
-        className: "hw-btn sm active-sage",
-        onClick: (_arg_7) => {
-            dispatch(new Msg(62, []));
-        },
-        children: "⬇ WAV",
-    })) : empty()))))))))))))))))))))), ["children", reactApi.Children.toArray(Array.from(elems_3))])]))), createElement("div", createObj(ofArray([["className", "lcd-strip"], (elems_12 = [createElement("div", createObj(ofArray([["className", "lcd-cell"], (elems_4 = [createElement("span", {
-        className: "lcd-label",
-        children: "BPM",
-    }), createElement(NumericCommitInput, {
-        id: "input-bpm",
-        className: "lcd-input",
-        value: model.Project.Transport.Bpm,
-        minVal: 20,
-        maxVal: 300,
-        stepVal: 1,
-        decimals: 0,
-        widthPx: 48,
-        onCommit: (v) => {
-            dispatch(new Msg(6, [v]));
-        },
-    })], ["children", reactApi.Children.toArray(Array.from(elems_4))])]))), createElement("div", createObj(ofArray([["className", "lcd-cell"], (elems_8 = [createElement("span", {
-        className: "lcd-label",
-        children: "KEY / SCALE",
-    }), createElement("div", createObj(ofArray([["style", {
-        display: "flex",
-        gap: 4 + "px ",
-    }], (elems_7 = [createElement("select", createObj(ofArray([["id", "select-root-note"], ["className", "lcd-select"], ["value", pitchClassToString(model.Project.Transport.RootNote)], ["onChange", (ev) => {
-        iterate((pc) => {
-            dispatch(new Msg(8, [pc]));
-        }, toArray(pitchClassFromString(ev.target.value)));
-    }], (elems_5 = toList(delay(() => map_1((pc_1) => createElement("option", {
-        value: pitchClassToString(pc_1),
-        children: pitchClassToString(pc_1),
-    }), allPitchClasses))), ["children", reactApi.Children.toArray(Array.from(elems_5))])]))), createElement("select", createObj(ofArray([["id", "select-scale"], ["className", "lcd-select"], ["value", scaleToString(model.Project.Transport.Scale)], ["onChange", (ev_1) => {
-        iterate((sc) => {
-            dispatch(new Msg(9, [sc]));
-        }, toArray(scaleFromString(ev_1.target.value)));
-    }], (elems_6 = toList(delay(() => map_1((sc_1) => createElement("option", {
-        value: scaleToString(sc_1),
-        children: scaleToString(sc_1),
-    }), allScales))), ["children", reactApi.Children.toArray(Array.from(elems_6))])])))], ["children", reactApi.Children.toArray(Array.from(elems_7))])])))], ["children", reactApi.Children.toArray(Array.from(elems_8))])]))), createElement("div", createObj(ofArray([["className", "lcd-cell tablet-up"], (elems_9 = [createElement("span", {
-        className: "lcd-label",
-        children: "GEN",
-    }), createElement("span", {
-        className: (gen < 0) ? "lcd-value steel" : "lcd-value",
-        children: toText(printf("%+04d"))(gen),
-    })], ["children", reactApi.Children.toArray(Array.from(elems_9))])]))), createElement("div", createObj(ofArray([["className", "lcd-cell uhd-only"], (elems_10 = [createElement("span", {
-        className: "lcd-label",
-        children: "SWING",
-    }), createElement("span", {
-        className: "lcd-value sage",
-        children: (arg_1 = (model.Project.Transport.Swing * 100), toText(printf("%.0f%%"))(arg_1)),
-    })], ["children", reactApi.Children.toArray(Array.from(elems_10))])]))), createElement("div", createObj(ofArray([["className", "lcd-cell uhd-only"], (elems_11 = [createElement("span", {
-        className: "lcd-label",
-        children: "ENGINE",
-    }), createElement("span", {
-        className: "lcd-value steel",
-        children: (arg_2 = (model.Project.Audio.SampleRate / 1000), toText(printf("%.1fkHz · %d"))(arg_2)(model.Project.Audio.BufferSize)),
-    })], ["children", reactApi.Children.toArray(Array.from(elems_11))])]))), createElement("button", {
-        id: "btn-metronome",
-        className: model.Project.Transport.MetronomeEnabled ? "hw-btn xs active-amber tablet-up" : "hw-btn xs tablet-up",
-        onClick: (_arg_8) => {
-            dispatch(new Msg(10, []));
-        },
-        children: "CLICK",
-    })], ["children", reactApi.Children.toArray(Array.from(elems_12))])]))), createElement("div", createObj(ofArray([["className", "header-utilities"], (elems_15 = toList(delay(() => {
-        let elems_13;
-        return append(singleton(createElement("div", createObj(ofArray([["className", "desktop-up"], (elems_13 = [miniScope(model.ScopeSamples, model.MasterLevel)], ["children", reactApi.Children.toArray(Array.from(elems_13))])])))), delay(() => {
-            let elems_14, matchValue, h;
-            return append(singleton(createElement("button", createObj(ofArray([["id", "btn-host-status"], ["className", "hw-btn sm tablet-up"], ["title", "Click to probe or rescan local percadyn-host VST3/AU/CLAP/LV2 daemon"], ["onClick", (_arg_9) => {
-                dispatch(new Msg(63, []));
-            }], (elems_14 = [createElement("span", {
-                className: (model.NativeHost != null) ? "led-dot sage" : "led-dot amber",
-            }), (matchValue = model.NativeHost, (matchValue == null) ? "WEB DSP" : ((h = matchValue, toText(printf("HOST (%d)"))(h.ScannedCount))))], ["children", reactApi.Children.toArray(Array.from(elems_14))])])))), delay(() => append(singleton(createElement("button", {
-                id: "btn-open-plugins",
-                className: "hw-btn sm",
-                onClick: (_arg_10) => {
-                    dispatch(new Msg(80, [model.SelectedTrackId, false]));
+    return createElement("header", createObj(ofArray([["className", "transport-bar"], (elems_16 = toList(delay(() => {
+        let matchValue, rel, elems_2, elems, elems_1;
+        const hasUpdate = model.AvailableUpdate != null;
+        return append(singleton(createElement("button", createObj(ofArray([["id", "btn-brand-update"], ["type", "button"], ["className", hasUpdate ? "brand-lockup has-update" : "brand-lockup"], ["title", (matchValue = model.AvailableUpdate, (matchValue == null) ? toText(printf("Percadyn Studio v%s — click to check for updates"))(appVersion) : ((rel = matchValue, toText(printf("Update available (%s) — click to auto-update Percadyn Studio"))(rel.TagName))))], ["onClick", (_arg) => {
+            dispatch(new Msg(90, []));
+        }], (elems_2 = [createElement("div", createObj(ofArray([["className", hasUpdate ? "brand-mark update-ready" : "brand-mark"], (elems = toList(delay(() => append(singleton(createElement("span", {
+            className: hasUpdate ? "lit-update" : (equals(phase, new MargolusPhase(0, [])) ? "lit" : ""),
+        })), delay(() => append(singleton(createElement("span", {
+            className: hasUpdate ? "lit-update" : (equals(phase, new MargolusPhase(1, [])) ? "lit-alt" : ""),
+        })), delay(() => append(singleton(createElement("span", {
+            className: hasUpdate ? "lit-update" : (equals(phase, new MargolusPhase(1, [])) ? "lit" : ""),
+        })), delay(() => append(singleton(createElement("span", {
+            className: hasUpdate ? "lit-update" : (equals(phase, new MargolusPhase(0, [])) ? "lit-alt" : ""),
+        })), delay(() => (hasUpdate ? singleton(createElement("span", {
+            className: "brand-update-badge",
+            children: "↑",
+        })) : empty()))))))))))), ["children", reactApi.Children.toArray(Array.from(elems))])]))), createElement("div", createObj(ofArray([["className", "brand-text"], (elems_1 = toList(delay(() => append(singleton(createElement("h1", {
+            className: "brand-title",
+            children: "PERCADYN",
+        })), delay(() => {
+            const matchValue_1 = model.AvailableUpdate;
+            if (matchValue_1 == null) {
+                return singleton(createElement("div", {
+                    className: "brand-sub tablet-up",
+                    children: toText(printf("v%s · PCA DAW"))(appVersion),
+                }));
+            }
+            else {
+                const rel_1 = matchValue_1;
+                return singleton(createElement("div", {
+                    className: "brand-sub update-text",
+                    children: toText(printf("UPDATE %s ↑"))(rel_1.TagName),
+                }));
+            }
+        })))), ["children", reactApi.Children.toArray(Array.from(elems_1))])])))], ["children", reactApi.Children.toArray(Array.from(elems_2))])])))), delay(() => {
+            let elems_3;
+            return append(singleton(createElement("div", createObj(ofArray([["className", "transport-group"], (elems_3 = toList(delay(() => append(singleton(createElement("button", {
+                id: "btn-play-reverse",
+                className: (model.IsPlaying && equals(model.Direction, new PlayDirection(1, []))) ? "hw-btn active-steel" : "hw-btn",
+                title: "Play Backward in Time (Exact Margolus Inverse)",
+                onClick: (_arg_1) => {
+                    dispatch(new Msg(1, [new PlayDirection(1, [])]));
                 },
-                children: "Plugins",
+                children: "◀ REV",
             })), delay(() => append(singleton(createElement("button", {
-                id: "btn-open-settings",
-                className: "hw-btn sm",
-                onClick: (_arg_11) => {
-                    dispatch(new Msg(82, ["audio"]));
+                id: "btn-stop",
+                className: "hw-btn",
+                title: "Stop Transport",
+                onClick: (_arg_2) => {
+                    dispatch(new Msg(2, []));
                 },
-                children: "Settings",
+                children: "■",
             })), delay(() => append(singleton(createElement("button", {
-                id: "btn-open-json",
+                id: "btn-play-forward",
+                className: (model.IsPlaying && equals(model.Direction, new PlayDirection(0, []))) ? "hw-btn active-amber" : "hw-btn",
+                title: "Play Forward",
+                onClick: (_arg_3) => {
+                    dispatch(new Msg(1, [new PlayDirection(0, [])]));
+                },
+                children: "▶ PLAY",
+            })), delay(() => append(singleton(createElement("div", {
+                className: "toolbar-divider tablet-up",
+            })), delay(() => append(singleton(createElement("button", {
+                id: "btn-step-back",
                 className: "hw-btn sm tablet-up",
-                onClick: (_arg_12) => {
-                    dispatch(new Msg(83, []));
+                title: "Step -1 Generation (Inverse)",
+                onClick: (_arg_4) => {
+                    dispatch(new Msg(3, [new PlayDirection(1, [])]));
                 },
-                children: "JSON",
-            })), delay(() => (!model.ShowMixer ? singleton(createElement("button", {
-                id: "btn-show-mixer",
+                children: "⏮ -1",
+            })), delay(() => append(singleton(createElement("button", {
+                id: "btn-step-forward",
+                className: "hw-btn sm tablet-up",
+                title: "Step +1 Generation (Forward)",
+                onClick: (_arg_5) => {
+                    dispatch(new Msg(3, [new PlayDirection(0, [])]));
+                },
+                children: "+1 ⏭",
+            })), delay(() => append(singleton(createElement("button", {
+                id: "btn-reset-seed",
                 className: "hw-btn sm desktop-up",
-                onClick: (_arg_13) => {
-                    dispatch(new Msg(54, []));
+                title: "Restore All Lattices to Seed (Generation 0)",
+                onClick: (_arg_6) => {
+                    dispatch(new Msg(4, []));
                 },
-                children: "Mixer ▴",
-            })) : empty())))))))));
+                children: "↺ SEED",
+            })), delay(() => append(singleton(createElement("div", {
+                className: "toolbar-divider",
+            })), delay(() => append(singleton(createElement("button", {
+                id: "btn-header-record",
+                className: model.IsRecording ? "hw-btn active-coral" : "hw-btn",
+                title: "Record Master Bus or Armed Mic Input to WAV",
+                onClick: (_arg_7) => {
+                    dispatch(new Msg(57, []));
+                },
+                children: model.IsRecording ? "■ REC" : "● REC",
+            })), delay(() => (model.LastWavAvailable ? singleton(createElement("button", {
+                id: "btn-header-wav",
+                className: "hw-btn sm active-sage",
+                onClick: (_arg_8) => {
+                    dispatch(new Msg(62, []));
+                },
+                children: "⬇ WAV",
+            })) : empty()))))))))))))))))))))), ["children", reactApi.Children.toArray(Array.from(elems_3))])])))), delay(() => {
+                let elems_12, elems_4, elems_8, elems_7, elems_5, elems_6, elems_9, elems_10, arg_5, elems_11, arg_6;
+                return append(singleton(createElement("div", createObj(ofArray([["className", "lcd-strip"], (elems_12 = [createElement("div", createObj(ofArray([["className", "lcd-cell"], (elems_4 = [createElement("span", {
+                    className: "lcd-label",
+                    children: "BPM",
+                }), createElement(NumericCommitInput, {
+                    id: "input-bpm",
+                    className: "lcd-input",
+                    value: model.Project.Transport.Bpm,
+                    minVal: 20,
+                    maxVal: 300,
+                    stepVal: 1,
+                    decimals: 0,
+                    widthPx: 48,
+                    onCommit: (v) => {
+                        dispatch(new Msg(6, [v]));
+                    },
+                })], ["children", reactApi.Children.toArray(Array.from(elems_4))])]))), createElement("div", createObj(ofArray([["className", "lcd-cell"], (elems_8 = [createElement("span", {
+                    className: "lcd-label",
+                    children: "KEY / SCALE",
+                }), createElement("div", createObj(ofArray([["style", {
+                    display: "flex",
+                    gap: 4 + "px ",
+                }], (elems_7 = [createElement("select", createObj(ofArray([["id", "select-root-note"], ["className", "lcd-select"], ["value", pitchClassToString(model.Project.Transport.RootNote)], ["onChange", (ev) => {
+                    iterate((pc) => {
+                        dispatch(new Msg(8, [pc]));
+                    }, toArray(pitchClassFromString(ev.target.value)));
+                }], (elems_5 = toList(delay(() => map_1((pc_1) => createElement("option", {
+                    value: pitchClassToString(pc_1),
+                    children: pitchClassToString(pc_1),
+                }), allPitchClasses))), ["children", reactApi.Children.toArray(Array.from(elems_5))])]))), createElement("select", createObj(ofArray([["id", "select-scale"], ["className", "lcd-select"], ["value", scaleToString(model.Project.Transport.Scale)], ["onChange", (ev_1) => {
+                    iterate((sc) => {
+                        dispatch(new Msg(9, [sc]));
+                    }, toArray(scaleFromString(ev_1.target.value)));
+                }], (elems_6 = toList(delay(() => map_1((sc_1) => createElement("option", {
+                    value: scaleToString(sc_1),
+                    children: scaleToString(sc_1),
+                }), allScales))), ["children", reactApi.Children.toArray(Array.from(elems_6))])])))], ["children", reactApi.Children.toArray(Array.from(elems_7))])])))], ["children", reactApi.Children.toArray(Array.from(elems_8))])]))), createElement("div", createObj(ofArray([["className", "lcd-cell tablet-up"], (elems_9 = [createElement("span", {
+                    className: "lcd-label",
+                    children: "GEN",
+                }), createElement("span", {
+                    className: (gen < 0) ? "lcd-value steel" : "lcd-value",
+                    children: toText(printf("%+04d"))(gen),
+                })], ["children", reactApi.Children.toArray(Array.from(elems_9))])]))), createElement("div", createObj(ofArray([["className", "lcd-cell uhd-only"], (elems_10 = [createElement("span", {
+                    className: "lcd-label",
+                    children: "SWING",
+                }), createElement("span", {
+                    className: "lcd-value sage",
+                    children: (arg_5 = (model.Project.Transport.Swing * 100), toText(printf("%.0f%%"))(arg_5)),
+                })], ["children", reactApi.Children.toArray(Array.from(elems_10))])]))), createElement("div", createObj(ofArray([["className", "lcd-cell uhd-only"], (elems_11 = [createElement("span", {
+                    className: "lcd-label",
+                    children: "ENGINE",
+                }), createElement("span", {
+                    className: "lcd-value steel",
+                    children: (arg_6 = (model.Project.Audio.SampleRate / 1000), toText(printf("%.1fkHz · %d"))(arg_6)(model.Project.Audio.BufferSize)),
+                })], ["children", reactApi.Children.toArray(Array.from(elems_11))])]))), createElement("button", {
+                    id: "btn-metronome",
+                    className: model.Project.Transport.MetronomeEnabled ? "hw-btn xs active-amber tablet-up" : "hw-btn xs tablet-up",
+                    onClick: (_arg_9) => {
+                        dispatch(new Msg(10, []));
+                    },
+                    children: "CLICK",
+                })], ["children", reactApi.Children.toArray(Array.from(elems_12))])])))), delay(() => {
+                    let elems_15;
+                    return singleton(createElement("div", createObj(ofArray([["className", "header-utilities"], (elems_15 = toList(delay(() => {
+                        let elems_13;
+                        return append(singleton(createElement("div", createObj(ofArray([["className", "desktop-up"], (elems_13 = [miniScope(model.ScopeSamples, model.MasterLevel)], ["children", reactApi.Children.toArray(Array.from(elems_13))])])))), delay(() => {
+                            let elems_14, matchValue_2, h;
+                            return append(singleton(createElement("button", createObj(ofArray([["id", "btn-host-status"], ["className", "hw-btn sm tablet-up"], ["title", "Click to probe or rescan local percadyn-host VST3/AU/CLAP/LV2 daemon"], ["onClick", (_arg_10) => {
+                                dispatch(new Msg(63, []));
+                            }], (elems_14 = [createElement("span", {
+                                className: (model.NativeHost != null) ? "led-dot sage" : "led-dot amber",
+                            }), (matchValue_2 = model.NativeHost, (matchValue_2 == null) ? "WEB DSP" : ((h = matchValue_2, toText(printf("HOST (%d)"))(h.ScannedCount))))], ["children", reactApi.Children.toArray(Array.from(elems_14))])])))), delay(() => append(singleton(createElement("button", {
+                                id: "btn-open-plugins",
+                                className: "hw-btn sm",
+                                onClick: (_arg_11) => {
+                                    dispatch(new Msg(80, [model.SelectedTrackId, false]));
+                                },
+                                children: "Plugins",
+                            })), delay(() => append(singleton(createElement("button", {
+                                id: "btn-open-settings",
+                                className: "hw-btn sm",
+                                onClick: (_arg_12) => {
+                                    dispatch(new Msg(82, ["audio"]));
+                                },
+                                children: "Settings",
+                            })), delay(() => append(singleton(createElement("button", {
+                                id: "btn-open-json",
+                                className: "hw-btn sm tablet-up",
+                                onClick: (_arg_13) => {
+                                    dispatch(new Msg(83, []));
+                                },
+                                children: "JSON",
+                            })), delay(() => (!model.ShowMixer ? singleton(createElement("button", {
+                                id: "btn-show-mixer",
+                                className: "hw-btn sm desktop-up",
+                                onClick: (_arg_14) => {
+                                    dispatch(new Msg(54, []));
+                                },
+                                children: "Mixer ▴",
+                            })) : empty())))))))));
+                        }));
+                    })), ["children", reactApi.Children.toArray(Array.from(elems_15))])]))));
+                }));
+            }));
         }));
-    })), ["children", reactApi.Children.toArray(Array.from(elems_15))])])))], ["children", reactApi.Children.toArray(Array.from(elems_16))])])));
+    })), ["children", reactApi.Children.toArray(Array.from(elems_16))])])));
 }
 
 function trackSidebar(model, dispatch) {
@@ -369,7 +400,7 @@ export function render(model, dispatch) {
                 }), createElement("button", {
                     className: "hw-btn xs ghost",
                     onClick: (_arg) => {
-                        dispatch(new Msg(89, []));
+                        dispatch(new Msg(96, []));
                     },
                     children: "×",
                 })], ["children", reactApi.Children.toArray(Array.from(elems_2))])]))));

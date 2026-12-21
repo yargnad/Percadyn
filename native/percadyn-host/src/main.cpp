@@ -375,7 +375,7 @@ int main(int argc, char **argv) {
         } else if (path == "/api/health") {
             std::ostringstream oss;
             oss << "{"
-                << "\"version\":\"1.0.0\","
+                << "\"version\":\"1.1.0\","
                 << "\"platform\":\"" << percadyn::PluginHost::platformName() << "\","
                 << "\"audioBackend\":\"native-host\","
                 << "\"scannedCount\":" << host.catalog().size() << ","
@@ -398,6 +398,39 @@ int main(int argc, char **argv) {
             double val = extractJsonNum(body, "value", 0.5);
             host.setParameter(slotId, pluginId, paramId, val);
             payload = "{\"ok\":true}";
+        } else if (method == "POST" && path == "/api/update") {
+            payload = "{\"ok\":true,\"status\":\"updating\",\"message\":\"Detached updater launched; host exiting for safe replacement.\"}";
+            std::ostringstream uhdr;
+            uhdr << "HTTP/1.1 200 OK\r\n"
+                 << "Access-Control-Allow-Origin: *\r\n"
+                 << "Access-Control-Allow-Private-Network: true\r\n"
+                 << "Content-Type: application/json\r\n"
+                 << "Content-Length: " << payload.size() << "\r\n"
+                 << "Connection: close\r\n\r\n";
+            std::string uStr = uhdr.str();
+            sendAll(client, uStr.data(), uStr.size());
+            sendAll(client, payload.data(), payload.size());
+            closeSock(client);
+            closeSock(server);
+            std::cout << "[percadyn-host] Launching detached auto-updater and exiting...\n" << std::flush;
+#if defined(_WIN32)
+            std::string cmd =
+                "start \"Percadyn Studio Updater\" powershell -NoProfile -ExecutionPolicy Bypass -Command "
+                "\"Write-Host '[percadyn] Waiting for host to close...' -ForegroundColor Yellow; "
+                "Start-Sleep -Seconds 2; "
+                "irm 'https://raw.githubusercontent.com/yargnad/Percadyn/main/install.ps1?auto=1' | iex; "
+                "& \\\"$env:LOCALAPPDATA\\PercadynStudio\\percadyn-studio.cmd\\\"\"";
+            std::system(cmd.c_str());
+#elif defined(__APPLE__)
+            std::string cmd =
+                "nohup bash -c 'sleep 2; curl -fsSL \"https://raw.githubusercontent.com/yargnad/Percadyn/main/install.sh?auto=1\" | bash && open \"$HOME/Applications/Percadyn Studio.app\"' >/tmp/percadyn-update.log 2>&1 &";
+            (void)std::system(cmd.c_str());
+#else
+            std::string cmd =
+                "nohup bash -c 'sleep 2; curl -fsSL \"https://raw.githubusercontent.com/yargnad/Percadyn/main/install.sh?auto=1\" | bash && \"$HOME/.local/bin/percadyn-studio\" &' >/tmp/percadyn-update.log 2>&1 &";
+            (void)std::system(cmd.c_str());
+#endif
+            return 0;
         } else if (method == "GET" && hasWebDir && path.rfind("/api/", 0) != 0) {
             std::string rel = (path == "/" || path.empty()) ? "index.html" : path.substr(1);
             if (rel.find("..") != std::string::npos) {

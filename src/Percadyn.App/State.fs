@@ -13,6 +13,7 @@ module State =
         | PluginBrowserModal of targetTrackId: string * forInstrument: bool * formatFilter: string * searchQuery: string
         | SettingsModal of activeTab: string
         | ProjectJsonModal of draftJson: string * validationError: string option
+        | UpdateModal
 
     type RecordSource =
         | RecordMasterBus
@@ -56,6 +57,12 @@ module State =
         NativeHost: NativeBridge.HostStatus option
         PluginCatalog: DiscoveredPlugin list
         IsScanningPlugins: bool
+        // Auto-Update
+        AvailableUpdate: NativeBridge.ReleaseInfo option
+        LatestRelease: NativeBridge.ReleaseInfo option
+        IsCheckingUpdate: bool
+        IsUpdating: bool
+        UpdateStatusMsg: string option
         // Devices
         AudioInputs: (string * string) list
         AudioOutputs: (string * string) list
@@ -168,6 +175,13 @@ module State =
         | ApplyProjectJsonDraft
         | DownloadProjectJson
         | ImportProjectJsonFile of string
+        | CheckForUpdates
+        | LatestReleaseChecked of NativeBridge.ReleaseInfo option
+        | OpenUpdateModal
+        | TriggerAutoUpdate
+        | AutoUpdateTriggered of bool
+        | PollAfterUpdate
+        | CopyText of label: string * text: string
         | CloseModal
         | ClearToast
 
@@ -276,6 +290,11 @@ module State =
             NativeHost = None
             PluginCatalog = Presets.builtInPlugins
             IsScanningPlugins = false
+            AvailableUpdate = None
+            LatestRelease = None
+            IsCheckingUpdate = false
+            IsUpdating = false
+            UpdateStatusMsg = None
             AudioInputs = [ "default", "System Default Input" ]
             AudioOutputs = [ "default", "System Default Output" ]
             MidiOutputs = []
@@ -292,6 +311,7 @@ module State =
         let initCmd =
             Cmd.batch [
                 Cmd.ofMsg PollNativeHost
+                Cmd.ofMsg CheckForUpdates
                 Cmd.OfPromise.perform AudioBridge.listAudioDevices () (fun (ins, outs) ->
                     DevicesLoaded (ins, outs, AudioBridge.listMidiOutputs ()))
             ]
@@ -1001,6 +1021,62 @@ module State =
                 let firstId = doc.Tracks |> List.tryHead |> Option.map (fun t -> t.Id) |> Option.defaultValue ""
                 let m = syncAndStore { model with Project = doc; SelectedTrackId = firstId; Modal = NoModal; Toast = Some ("Imported project: " + doc.Meta.Title) }
                 m, Cmd.none
+
+        | CheckForUpdates ->
+            let cmd = Cmd.OfPromise.perform NativeBridge.checkLatestRelease Presets.githubRepo LatestReleaseChecked
+            { model with IsCheckingUpdate = true }, cmd
+
+        | LatestReleaseChecked relOpt ->
+            match relOpt with
+            | Some rel when Presets.isNewerVersion Presets.appVersion rel.TagName ->
+                { model with
+                    IsCheckingUpdate = false
+                    LatestRelease = Some rel
+                    AvailableUpdate = Some rel
+                    Toast = Some (sprintf "Update available: %s — click the glowing Percadyn logo to install" rel.TagName) }, Cmd.none
+            | Some rel ->
+                { model with IsCheckingUpdate = false; LatestRelease = Some rel; AvailableUpdate = None }, Cmd.none
+            | None ->
+                { model with IsCheckingUpdate = false }, Cmd.none
+
+        | OpenUpdateModal ->
+            { model with Modal = UpdateModal }, Cmd.none
+
+        | TriggerAutoUpdate ->
+            let cmd = Cmd.OfPromise.perform NativeBridge.triggerNativeUpdate model.Project.Audio.NativeHostUrl AutoUpdateTriggered
+            { model with IsUpdating = true; UpdateStatusMsg = Some "Launching detached updater on local host..." }, cmd
+
+        | AutoUpdateTriggered ok ->
+            if ok then
+                let pollCmd =
+                    Cmd.ofEffect (fun dispatch ->
+                        Browser.Dom.window.setTimeout((fun () -> dispatch PollAfterUpdate), 4500) |> ignore)
+                { model with
+                    IsUpdating = true
+                    UpdateStatusMsg = Some "Updater is running in a separate window. Waiting for the updated Percadyn Studio host to come back online..." }, pollCmd
+            else
+                { model with
+                    IsUpdating = false
+                    UpdateStatusMsg = Some "Could not reach percadyn-host /api/update. Copy and run the one-line command below to update manually." }, Cmd.none
+
+        | PollAfterUpdate ->
+            if not model.IsUpdating then model, Cmd.none
+            else
+                let cmd =
+                    Cmd.ofEffect (fun dispatch ->
+                        NativeBridge.checkHealth model.Project.Audio.NativeHostUrl
+                        |> fun p ->
+                            p.``then``(fun statusOpt ->
+                                match statusOpt with
+                                | Some _ -> Browser.Dom.window.location.reload()
+                                | None ->
+                                    Browser.Dom.window.setTimeout((fun () -> dispatch PollAfterUpdate), 2500) |> ignore)
+                            |> ignore)
+                model, cmd
+
+        | CopyText (label, text) ->
+            NativeBridge.copyToClipboard text
+            { model with Toast = Some ("Copied " + label + " to clipboard") }, Cmd.none
 
         | CloseModal -> { model with Modal = NoModal }, Cmd.none
         | ClearToast -> { model with Toast = None }, Cmd.none

@@ -1,10 +1,47 @@
+import { printf, toText, substring, split, trimStart } from "../fable_modules/fable-library-js.4.24.0/String.js";
+import { tryParse } from "../fable_modules/fable-library-js.4.24.0/Int32.js";
+import { item } from "../fable_modules/fable-library-js.4.24.0/Array.js";
+import { FSharpRef } from "../fable_modules/fable-library-js.4.24.0/Types.js";
+import { comparePrimitives, compareArrays } from "../fable_modules/fable-library-js.4.24.0/Util.js";
 import { BrushTool, ProjectDocument, MasterBus, Track, TrackKind, InstrumentConfig, PcaTrackConfig, TriggerMode, RuleKind, TrackMixer, TransportSettings, ScaleKind, PitchClass, TimeSignature, AudioSettings, AudioBackendMode, ProjectMeta, PluginSlot, PluginPaths, DiscoveredPlugin, PluginParameterDesc, PluginFormat } from "./Types.js";
 import { map, empty as empty_1, singleton, ofArray } from "../fable_modules/fable-library-js.4.24.0/List.js";
 import { ofSeq, ofList } from "../fable_modules/fable-library-js.4.24.0/Map.js";
-import { comparePrimitives } from "../fable_modules/fable-library-js.4.24.0/Util.js";
 import { createEmpty, stampPattern, fromAsciiRows } from "./Margolus.js";
-import { printf, toText } from "../fable_modules/fable-library-js.4.24.0/String.js";
-import { item } from "../fable_modules/fable-library-js.4.24.0/Array.js";
+
+export const appVersion = "1.1.0";
+
+export const githubRepo = "yargnad/Percadyn";
+
+export function parseSemver(raw) {
+    let matchValue;
+    const cleaned = trimStart(raw.trim(), "v", "V");
+    const parts = split((matchValue = (cleaned.indexOf("-") | 0), (matchValue >= 0) ? substring(cleaned, 0, matchValue) : cleaned), ["."], undefined, 0);
+    const read = (i_2) => {
+        if (i_2 < parts.length) {
+            let matchValue_1;
+            let outArg = 0;
+            matchValue_1 = [tryParse(item(i_2, parts), 511, false, 32, new FSharpRef(() => outArg, (v) => {
+                outArg = (v | 0);
+            })), outArg];
+            if (matchValue_1[0]) {
+                return matchValue_1[1] | 0;
+            }
+            else {
+                return 0;
+            }
+        }
+        else {
+            return 0;
+        }
+    };
+    return [read(0), read(1), read(2)];
+}
+
+export function isNewerVersion(currentVer, candidateVer) {
+    const patternInput = parseSemver(currentVer);
+    const patternInput_1 = parseSemver(candidateVer);
+    return compareArrays([patternInput_1[0], patternInput_1[1], patternInput_1[2]], [patternInput[0], patternInput[1], patternInput[2]]) > 0;
+}
 
 export const builtInPlugins = ofArray([new DiscoveredPlugin("percadyn.synth.fm-bell", "FM Glass Pluck", "Percadyn", new PluginFormat(0, []), true, "FM Synthesizer", undefined, ofArray([new PluginParameterDesc("harmonicity", "Harmonicity", 0.5, 6, 2, "x"), new PluginParameterDesc("modIndex", "FM Index", 0, 10, 3.2, ""), new PluginParameterDesc("attack", "Attack", 0.002, 0.5, 0.005, "s"), new PluginParameterDesc("decay", "Decay", 0.05, 2, 0.42, "s"), new PluginParameterDesc("release", "Release", 0.05, 2.5, 0.55, "s"), new PluginParameterDesc("cutoff", "Brightness", 200, 12000, 4200, "Hz")])), new DiscoveredPlugin("percadyn.synth.analog", "Analog Sub Mono", "Percadyn", new PluginFormat(0, []), true, "Subtractive Synth", undefined, ofArray([new PluginParameterDesc("detune", "Detune", 0, 40, 8, "ct"), new PluginParameterDesc("cutoff", "Filter Cutoff", 80, 9000, 680, "Hz"), new PluginParameterDesc("resonance", "Resonance", 0.5, 16, 3.5, "Q"), new PluginParameterDesc("attack", "Attack", 0.002, 0.6, 0.01, "s"), new PluginParameterDesc("decay", "Decay", 0.04, 1.5, 0.28, "s"), new PluginParameterDesc("release", "Release", 0.04, 2, 0.22, "s")])), new DiscoveredPlugin("percadyn.synth.percussion", "Kinetic Perc Kit", "Percadyn", new PluginFormat(0, []), true, "Drum Synthesizer", undefined, ofArray([new PluginParameterDesc("punch", "Punch", 0, 1, 0.78, ""), new PluginParameterDesc("tone", "Tone", 0, 1, 0.52, ""), new PluginParameterDesc("decay", "Decay", 0.05, 1.2, 0.32, "s")])), new DiscoveredPlugin("percadyn.synth.pad", "Harmonic Pad", "Percadyn", new PluginFormat(0, []), true, "Wavetable Synth", undefined, ofArray([new PluginParameterDesc("detune", "Spread", 2, 35, 16, "ct"), new PluginParameterDesc("cutoff", "Warmth", 200, 8000, 2100, "Hz"), new PluginParameterDesc("attack", "Attack", 0.02, 1.5, 0.18, "s"), new PluginParameterDesc("release", "Release", 0.1, 3.5, 1.1, "s")])), new DiscoveredPlugin("percadyn.midi.out", "External MIDI Out", "Web MIDI", new PluginFormat(7, []), true, "Hardware / DAW MIDI", undefined, singleton(new PluginParameterDesc("gateMs", "Note Gate", 30, 1000, 180, "ms"))), new DiscoveredPlugin("percadyn.fx.eq3", "3-Band Parametric EQ", "Percadyn", new PluginFormat(0, []), false, "Equalizer", undefined, ofArray([new PluginParameterDesc("lowGain", "Low Shelf", -15, 15, 0, "dB"), new PluginParameterDesc("midGain", "Mid Bell", -15, 15, 0, "dB"), new PluginParameterDesc("midFreq", "Mid Freq", 250, 6000, 1400, "Hz"), new PluginParameterDesc("highGain", "High Shelf", -15, 15, 0, "dB")])), new DiscoveredPlugin("percadyn.fx.filter", "Resonant Filter", "Percadyn", new PluginFormat(0, []), false, "Filter", undefined, ofArray([new PluginParameterDesc("cutoff", "Cutoff", 80, 14000, 2800, "Hz"), new PluginParameterDesc("resonance", "Resonance", 0.5, 18, 2.5, "Q")])), new DiscoveredPlugin("percadyn.fx.saturation", "Tape Saturation", "Percadyn", new PluginFormat(0, []), false, "Drive / Saturation", undefined, ofArray([new PluginParameterDesc("drive", "Drive", 0, 1, 0.35, ""), new PluginParameterDesc("tone", "Tone", 400, 10000, 2400, "Hz")])), new DiscoveredPlugin("percadyn.fx.compressor", "Studio Compressor", "Percadyn", new PluginFormat(0, []), false, "Dynamics", undefined, ofArray([new PluginParameterDesc("threshold", "Threshold", -48, 0, -16, "dB"), new PluginParameterDesc("ratio", "Ratio", 1, 20, 4, ":1"), new PluginParameterDesc("attack", "Attack", 0.001, 0.2, 0.01, "s"), new PluginParameterDesc("release", "Release", 0.02, 1, 0.15, "s")])), new DiscoveredPlugin("percadyn.fx.delay", "Ping-Pong Delay", "Percadyn", new PluginFormat(0, []), false, "Time / Delay", undefined, ofArray([new PluginParameterDesc("time", "Delay Time", 0.05, 1.2, 0.375, "s"), new PluginParameterDesc("feedback", "Feedback", 0, 0.88, 0.42, ""), new PluginParameterDesc("tone", "LP Damping", 400, 12000, 3200, "Hz")])), new DiscoveredPlugin("percadyn.fx.reverb", "Algorithmic Hall", "Percadyn", new PluginFormat(0, []), false, "Space / Reverb", undefined, ofArray([new PluginParameterDesc("decay", "Decay", 0.3, 6, 2.4, "s"), new PluginParameterDesc("damping", "Damping", 600, 10000, 4200, "Hz")])), new DiscoveredPlugin("percadyn.fx.chorus", "Ensemble Chorus", "Percadyn", new PluginFormat(0, []), false, "Modulation", undefined, ofArray([new PluginParameterDesc("rate", "LFO Rate", 0.1, 6, 1.1, "Hz"), new PluginParameterDesc("depth", "Depth", 0.001, 0.015, 0.004, "s")])), new DiscoveredPlugin("wam2.webaudiomodules.faust.overdrive", "WAM2 Faust Overdrive", "WebAudioModules (Open Source)", new PluginFormat(6, []), false, "WAM2 Open Plugin", undefined, ofArray([new PluginParameterDesc("drive", "Drive", 0, 1, 0.4, ""), new PluginParameterDesc("tone", "Tone", 500, 9000, 3000, "Hz")]))]);
 

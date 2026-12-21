@@ -99,3 +99,12 @@ let ``ProjectCodec round-trips defaultProject cleanly`` () =
             Assert.Equal<CellState array>(p1.Grid.Cells, p2.Grid.Cells)
             Assert.Equal(p1.Rule, p2.Rule)
         | _ -> Assert.Fail("Expected Track 0 to be PcaTrack")
+
+[<Fact>]
+let ``SemVer update checker detects newer release tags accurately`` () =
+    Assert.True(Presets.isNewerVersion "1.1.0" "v1.1.1")
+    Assert.True(Presets.isNewerVersion "1.1.0" "v1.2.0")
+    Assert.True(Presets.isNewerVersion "1.9.9" "v2.0.0")
+    Assert.False(Presets.isNewerVersion "1.1.0" "v1.1.0")
+    Assert.False(Presets.isNewerVersion "1.1.0" "v1.0.9")
+    Assert.False(Presets.isNewerVersion "1.1.0" "invalid")

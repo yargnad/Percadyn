@@ -3,6 +3,29 @@ namespace Percadyn.Domain
 /// Curated built-in plugins, WAM2 open-source module definitions, starter presets, and track factories.
 module Presets =
 
+    let appVersion = "1.1.0"
+    let githubRepo = "yargnad/Percadyn"
+
+    let parseSemver (raw: string) : int * int * int =
+        let cleaned = raw.Trim().TrimStart('v', 'V')
+        let core =
+            match cleaned.IndexOf('-') with
+            | i when i >= 0 -> cleaned.Substring(0, i)
+            | _ -> cleaned
+        let parts = core.Split('.')
+        let read i =
+            if i < parts.Length then
+                match System.Int32.TryParse(parts.[i]) with
+                | true, n -> n
+                | _ -> 0
+            else 0
+        read 0, read 1, read 2
+
+    let isNewerVersion (currentVer: string) (candidateVer: string) : bool =
+        let c1, c2, c3 = parseSemver currentVer
+        let n1, n2, n3 = parseSemver candidateVer
+        (n1, n2, n3) > (c1, c2, c3)
+
     let builtInPlugins : DiscoveredPlugin list = [
         // --- Instruments ---
         {

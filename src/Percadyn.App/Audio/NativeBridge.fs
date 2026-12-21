@@ -104,6 +104,52 @@ module NativeBridge =
                     JS.Constructors.Promise.resolve [])
         p2?``catch``(fun _ -> [])
 
+    type ReleaseInfo = {
+        TagName: string
+        Title: string
+        Body: string
+        HtmlUrl: string
+        PublishedAt: string
+    }
+
+    let checkLatestRelease (repo: string) : JS.Promise<ReleaseInfo option> =
+        let url = sprintf "https://api.github.com/repos/%s/releases/latest" repo
+        let opts =
+            createObj [
+                "method" ==> "GET"
+                "headers" ==> createObj [ "Accept" ==> "application/vnd.github+json" ]
+            ]
+        let p = jsFetch url opts
+        let p2 : JS.Promise<ReleaseInfo option> =
+            p?``then``(fun (resp: obj) ->
+                if unbox<bool> resp?ok then
+                    let jp : JS.Promise<obj> = resp?json()
+                    jp?``then``(fun (data: obj) ->
+                        let tag = if isNull data?tag_name then "" else string data?tag_name
+                        if System.String.IsNullOrWhiteSpace tag then None
+                        else
+                            Some {
+                                TagName = tag
+                                Title = if isNull data?name || string data?name = "" then tag else string data?name
+                                Body = if isNull data?body then "" else string data?body
+                                HtmlUrl = if isNull data?html_url then sprintf "https://github.com/%s/releases" repo else string data?html_url
+                                PublishedAt = if isNull data?published_at then "" else string data?published_at
+                            })
+                else
+                    JS.Constructors.Promise.resolve None)
+        p2?``catch``(fun _ -> None)
+
+    let triggerNativeUpdate (baseUrl: string) : JS.Promise<bool> =
+        let url = apiEndpoint baseUrl "/update"
+        let opts = createObj [ "method" ==> "POST" ]
+        let p = jsFetch url opts
+        let p2 : JS.Promise<bool> =
+            p?``then``(fun (resp: obj) -> unbox<bool> resp?ok)
+        p2?``catch``(fun _ -> false)
+
+    [<Emit("navigator.clipboard && navigator.clipboard.writeText($0)")>]
+    let copyToClipboard (text: string) : unit = jsNative
+
     let setPluginParameter (baseUrl: string) (slotId: string) (pluginId: string) (paramId: string) (value: float) : unit =
         let url = apiEndpoint baseUrl "/plugins/param"
         let body =

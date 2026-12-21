@@ -4,7 +4,7 @@ import { empty, toArray, ofArray } from "../fable_modules/fable-library-js.4.24.
 import { map } from "../fable_modules/fable-library-js.4.24.0/Array.js";
 import { DiscoveredPlugin, PluginParameterDesc } from "../Percadyn.Domain/Types.js";
 import { formatFromString } from "../Percadyn.Domain/ProjectCodec.js";
-import { trimEnd } from "../fable_modules/fable-library-js.4.24.0/String.js";
+import { isNullOrWhiteSpace, printf, toText, trimEnd } from "../fable_modules/fable-library-js.4.24.0/String.js";
 
 export class HostStatus extends Record {
     constructor(Connected, Version, Platform, SupportedFormats, AudioBackend, ScannedCount) {
@@ -85,6 +85,55 @@ export function scanPlugins(baseUrl, paths) {
         }
     });
     return p2.catch((_arg) => empty());
+}
+
+export class ReleaseInfo extends Record {
+    constructor(TagName, Title, Body, HtmlUrl, PublishedAt) {
+        super();
+        this.TagName = TagName;
+        this.Title = Title;
+        this.Body = Body;
+        this.HtmlUrl = HtmlUrl;
+        this.PublishedAt = PublishedAt;
+    }
+}
+
+export function ReleaseInfo_$reflection() {
+    return record_type("Percadyn.App.Audio.NativeBridge.ReleaseInfo", [], ReleaseInfo, () => [["TagName", string_type], ["Title", string_type], ["Body", string_type], ["HtmlUrl", string_type], ["PublishedAt", string_type]]);
+}
+
+export function checkLatestRelease(repo) {
+    const url = toText(printf("https://api.github.com/repos/%s/releases/latest"))(repo);
+    const opts = {
+        method: "GET",
+        headers: {
+            Accept: "application/vnd.github+json",
+        },
+    };
+    const p = fetch(url, opts);
+    const p2 = p.then((resp) => {
+        if (resp.ok) {
+            const jp = resp.json();
+            return jp.then((data) => {
+                const tag = (data.tag_name == null) ? "" : toString(data.tag_name);
+                return isNullOrWhiteSpace(tag) ? undefined : (new ReleaseInfo(tag, ((data.name == null) ? true : (toString(data.name) === "")) ? tag : toString(data.name), (data.body == null) ? "" : toString(data.body), (data.html_url == null) ? toText(printf("https://github.com/%s/releases"))(repo) : toString(data.html_url), (data.published_at == null) ? "" : toString(data.published_at)));
+            });
+        }
+        else {
+            return Promise.resolve(undefined);
+        }
+    });
+    return p2.catch((_arg) => undefined);
+}
+
+export function triggerNativeUpdate(baseUrl) {
+    const url = apiEndpoint(baseUrl, "/update");
+    const opts = {
+        method: "POST",
+    };
+    const p = fetch(url, opts);
+    const p2 = p.then((resp) => resp.ok);
+    return p2.catch((_arg) => false);
 }
 
 export function setPluginParameter(baseUrl, slotId, pluginId, paramId, value) {

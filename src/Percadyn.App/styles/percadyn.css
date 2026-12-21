@@ -1404,3 +1404,78 @@ input[type='range'].studio-slider.amber::-webkit-slider-thumb {
     height: 18px;
   }
 }
+
+/* ============================================================================
+   Morphing Brand Logo Auto-Update Indicator
+   ============================================================================ */
+button.brand-lockup {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  padding: 3px 7px 3px 4px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+button.brand-lockup:hover {
+  background: rgba(255, 255, 255, 0.045);
+  border-color: var(--border-hairline);
+}
+
+button.brand-lockup.has-update {
+  background: rgba(91, 185, 140, 0.11);
+  border-color: rgba(91, 185, 140, 0.45);
+}
+
+button.brand-lockup.has-update:hover {
+  background: rgba(91, 185, 140, 0.18);
+  border-color: var(--sage);
+}
+
+.brand-mark {
+  position: relative;
+}
+
+.brand-mark.update-ready {
+  border-color: var(--sage);
+  box-shadow: 0 0 10px rgba(91, 185, 140, 0.45);
+  animation: percadynUpdatePulse 2.2s ease-in-out infinite;
+}
+
+.brand-mark span.lit-update {
+  background: var(--sage);
+}
+
+.brand-update-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--sage);
+  color: #0b140f;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #16181d;
+  line-height: 1;
+}
+
+.brand-sub.update-text {
+  color: var(--sage);
+  font-weight: 700;
+}
+
+@keyframes percadynUpdatePulse {
+  0%, 100% {
+    box-shadow: 0 0 6px rgba(91, 185, 140, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 14px rgba(91, 185, 140, 0.75);
+  }
+}

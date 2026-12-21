@@ -1,6 +1,6 @@
 import { length, isEmpty, ofArray, filter } from "../fable_modules/fable-library-js.4.24.0/List.js";
 import { backendFromString, backendToString, formatToString } from "../Percadyn.Domain/ProjectCodec.js";
-import { join, printf, toText, isNullOrEmpty } from "../fable_modules/fable-library-js.4.24.0/String.js";
+import { isNullOrWhiteSpace, join, printf, toText, isNullOrEmpty } from "../fable_modules/fable-library-js.4.24.0/String.js";
 import { createElement } from "react";
 import { int32ToString, createObj } from "../fable_modules/fable-library-js.4.24.0/Util.js";
 import { Msg } from "../State.js";
@@ -10,6 +10,8 @@ import { NumericCommitInput, formatBadge } from "./Components.js";
 import { tryParse } from "../fable_modules/fable-library-js.4.24.0/Int32.js";
 import { toString, FSharpRef } from "../fable_modules/fable-library-js.4.24.0/Types.js";
 import { defaultOf } from "../fable_modules/fable-library-js.4.24.0/Util.js";
+import { orElse } from "../fable_modules/fable-library-js.4.24.0/Option.js";
+import { appVersion } from "../Percadyn.Domain/Presets.js";
 
 function pluginBrowserModal(model, targetTrackId, forInstrument, formatFilter, searchQuery, dispatch) {
     let elems_8, elems_7, elems_1, elems, matchValue, h, elems_6;
@@ -29,7 +31,7 @@ function pluginBrowserModal(model, targetTrackId, forInstrument, formatFilter, s
     }, model.PluginCatalog);
     const targetOpt = (targetTrackId === "__master__") ? undefined : targetTrackId;
     return createElement("div", createObj(ofArray([["className", "modal-backdrop"], ["onClick", (_arg) => {
-        dispatch(new Msg(88, []));
+        dispatch(new Msg(95, []));
     }], (elems_8 = [createElement("div", createObj(ofArray([["id", "modal-plugin-browser"], ["className", "modal-card"], ["onClick", (ev) => {
         ev.stopPropagation();
     }], (elems_7 = [createElement("div", createObj(ofArray([["className", "modal-header"], (elems_1 = [createElement("div", createObj(ofArray([["style", {
@@ -45,7 +47,7 @@ function pluginBrowserModal(model, targetTrackId, forInstrument, formatFilter, s
     })], ["children", reactApi.Children.toArray(Array.from(elems))])]))), createElement("button", {
         className: "hw-btn sm",
         onClick: (_arg_1) => {
-            dispatch(new Msg(88, []));
+            dispatch(new Msg(95, []));
         },
         children: "× Close",
     })], ["children", reactApi.Children.toArray(Array.from(elems_1))])]))), createElement("div", createObj(ofArray([["className", "modal-body"], (elems_6 = toList(delay(() => {
@@ -146,7 +148,7 @@ function settingsModal(model, activeTab, dispatch) {
         children: label,
     });
     return createElement("div", createObj(ofArray([["className", "modal-backdrop"], ["onClick", (_arg_1) => {
-        dispatch(new Msg(88, []));
+        dispatch(new Msg(95, []));
     }], (elems_28 = [createElement("div", createObj(ofArray([["id", "modal-daw-settings"], ["className", "modal-card"], ["onClick", (ev) => {
         ev.stopPropagation();
     }], (elems_27 = [createElement("div", createObj(ofArray([["className", "modal-header"], (elems_1 = [createElement("div", createObj(ofArray([["style", {
@@ -159,7 +161,7 @@ function settingsModal(model, activeTab, dispatch) {
     }), tabBtn("audio", "Audio & I/O"), tabBtn("project", "Project & Clock"), tabBtn("plugins", "Plugin Paths (VST3/AU/CLAP/LV2)")], ["children", reactApi.Children.toArray(Array.from(elems))])]))), createElement("button", {
         className: "hw-btn sm",
         onClick: (_arg_2) => {
-            dispatch(new Msg(88, []));
+            dispatch(new Msg(95, []));
         },
         children: "× Close",
     })], ["children", reactApi.Children.toArray(Array.from(elems_1))])]))), createElement("div", createObj(ofArray([["className", "modal-body"], (elems_24 = toList(delay(() => {
@@ -364,7 +366,7 @@ function settingsModal(model, activeTab, dispatch) {
     }), createElement("button", {
         className: "hw-btn sm active-amber",
         onClick: (_arg_4) => {
-            dispatch(new Msg(88, []));
+            dispatch(new Msg(95, []));
         },
         children: "Done",
     })], ["children", reactApi.Children.toArray(Array.from(elems_25))])])))], ["children", reactApi.Children.toArray(Array.from(elems_26))])])))], ["children", reactApi.Children.toArray(Array.from(elems_27))])])))], ["children", reactApi.Children.toArray(Array.from(elems_28))])])));
@@ -373,7 +375,7 @@ function settingsModal(model, activeTab, dispatch) {
 function projectJsonModal(draftJson, errOpt, dispatch) {
     let elems_7, elems_6, elems_1, elems, elems_2, elems_5, elems_3, elems_4;
     return createElement("div", createObj(ofArray([["className", "modal-backdrop"], ["onClick", (_arg) => {
-        dispatch(new Msg(88, []));
+        dispatch(new Msg(95, []));
     }], (elems_7 = [createElement("div", createObj(ofArray([["id", "modal-project-json"], ["className", "modal-card"], ["onClick", (ev) => {
         ev.stopPropagation();
     }], (elems_6 = [createElement("div", createObj(ofArray([["className", "modal-header"], (elems_1 = [createElement("div", createObj(ofArray([["style", {
@@ -389,7 +391,7 @@ function projectJsonModal(draftJson, errOpt, dispatch) {
     })], ["children", reactApi.Children.toArray(Array.from(elems))])]))), createElement("button", {
         className: "hw-btn sm",
         onClick: (_arg_1) => {
-            dispatch(new Msg(88, []));
+            dispatch(new Msg(95, []));
         },
         children: "× Close",
     })], ["children", reactApi.Children.toArray(Array.from(elems_1))])]))), createElement("div", createObj(ofArray([["className", "modal-body"], (elems_2 = toList(delay(() => {
@@ -433,20 +435,235 @@ function projectJsonModal(draftJson, errOpt, dispatch) {
         display: "flex",
         gap: 8 + "px ",
     }], (elems_4 = [createElement("button", {
-        id: "btn-download-json",
+        id: "btn-copy-json",
         className: "hw-btn sm",
         onClick: (_arg_3) => {
+            dispatch(new Msg(94, ["project JSON", draftJson]));
+        },
+        children: "Copy JSON",
+    }), createElement("button", {
+        id: "btn-download-json",
+        className: "hw-btn sm",
+        onClick: (_arg_4) => {
             dispatch(new Msg(86, []));
         },
         children: "⬇ Download .percadyn.json",
     }), createElement("button", {
         id: "btn-apply-json",
         className: "hw-btn sm active-amber",
-        onClick: (_arg_4) => {
+        onClick: (_arg_5) => {
             dispatch(new Msg(85, []));
         },
         children: "Validate & Apply Changes",
     })], ["children", reactApi.Children.toArray(Array.from(elems_4))])])))], ["children", reactApi.Children.toArray(Array.from(elems_5))])])))], ["children", reactApi.Children.toArray(Array.from(elems_6))])])))], ["children", reactApi.Children.toArray(Array.from(elems_7))])])));
+}
+
+function updateModal(model, dispatch) {
+    let elems_13, elems_12, elems_1, elems, elems_9, elems_11, matchValue_3, h, elems_10;
+    const releaseOpt = orElse(model.AvailableUpdate, model.LatestRelease);
+    return createElement("div", createObj(ofArray([["className", "modal-backdrop"], ["onClick", (_arg) => {
+        if (!model.IsUpdating) {
+            dispatch(new Msg(95, []));
+        }
+    }], (elems_13 = [createElement("div", createObj(ofArray([["id", "modal-update"], ["className", "modal-card"], ["style", {
+        maxWidth: 600,
+    }], ["onClick", (ev) => {
+        ev.stopPropagation();
+    }], (elems_12 = [createElement("div", createObj(ofArray([["className", "modal-header"], (elems_1 = [createElement("div", createObj(ofArray([["style", {
+        display: "flex",
+        alignItems: "center",
+        gap: 10 + "px ",
+    }], (elems = [createElement("h2", {
+        className: "modal-title",
+        children: "Percadyn Studio Software Update",
+    }), createElement("span", {
+        className: (model.AvailableUpdate != null) ? "format-tag vst3" : "format-tag",
+        children: toText(printf("INSTALLED v%s"))(appVersion),
+    })], ["children", reactApi.Children.toArray(Array.from(elems))])]))), createElement("button", {
+        className: "hw-btn sm",
+        onClick: (_arg_1) => {
+            dispatch(new Msg(95, []));
+        },
+        children: "× Close",
+    })], ["children", reactApi.Children.toArray(Array.from(elems_1))])]))), createElement("div", createObj(ofArray([["className", "modal-body"], (elems_9 = toList(delay(() => {
+        let matchValue, elems_5, elems_4, rel, elems_3;
+        return append((matchValue = model.AvailableUpdate, (matchValue == null) ? singleton(createElement("div", createObj(ofArray([["style", {
+            padding: ((12 + "px ") + 14) + "px",
+            borderRadius: 8,
+            backgroundColor: "var(--bg-elevated)",
+            border: (((1 + "px ") + "solid") + " ") + "var(--border-hairline)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+        }], (elems_5 = [createElement("div", createObj(ofArray([["style", {
+            display: "flex",
+            flexDirection: "column",
+            gap: 3 + "px ",
+        }], (elems_4 = toList(delay(() => append(singleton(createElement("span", {
+            style: {
+                fontWeight: 700,
+                fontSize: 13.5 + "px",
+            },
+            children: toText(printf("Percadyn Studio v%s is up to date"))(appVersion),
+        })), delay(() => {
+            const matchValue_1 = releaseOpt;
+            if (matchValue_1 == null) {
+                return singleton(createElement("span", {
+                    style: {
+                        fontSize: 11.5 + "px",
+                        color: "var(--text-secondary)",
+                    },
+                    children: "Checks github.com/yargnad/Percadyn releases automatically.",
+                }));
+            }
+            else {
+                const r = matchValue_1;
+                return singleton(createElement("span", {
+                    style: {
+                        fontSize: 11.5 + "px",
+                        color: "var(--text-secondary)",
+                    },
+                    children: toText(printf("Latest GitHub release: %s"))(r.TagName),
+                }));
+            }
+        })))), ["children", reactApi.Children.toArray(Array.from(elems_4))])]))), createElement("button", {
+            id: "btn-check-updates-now",
+            className: "hw-btn sm",
+            onClick: (_arg_2) => {
+                dispatch(new Msg(88, []));
+            },
+            children: model.IsCheckingUpdate ? "Checking..." : "↻ Check Now",
+        })], ["children", reactApi.Children.toArray(Array.from(elems_5))])])))) : ((rel = matchValue, singleton(createElement("div", createObj(ofArray([["style", {
+            padding: ((12 + "px ") + 14) + "px",
+            borderRadius: 8,
+            backgroundColor: "rgba(91, 185, 140, 0.12)",
+            border: (((1 + "px ") + "solid") + " ") + "rgba(91, 185, 140, 0.35)",
+            display: "flex",
+            flexDirection: "column",
+            gap: 6 + "px ",
+        }], (elems_3 = toList(delay(() => {
+            let elems_2;
+            return append(singleton(createElement("div", createObj(ofArray([["style", {
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+            }], (elems_2 = [createElement("span", {
+                style: {
+                    fontWeight: 700,
+                    fontSize: 14 + "px",
+                    color: "var(--sage)",
+                },
+                children: toText(printf("New version available: %s"))(rel.TagName),
+            }), createElement("a", {
+                href: rel.HtmlUrl,
+                target: "_blank",
+                style: {
+                    color: "var(--amber)",
+                    fontFamily: "var(--font-mono)",
+                    fontSize: 11 + "px",
+                },
+                children: "View Release Notes ↗",
+            })], ["children", reactApi.Children.toArray(Array.from(elems_2))])])))), delay(() => append(singleton(createElement("span", {
+                style: {
+                    fontSize: 12 + "px",
+                    color: "var(--text-secondary)",
+                },
+                children: toText(printf("Upgrade from v%s → %s (%s)."))(appVersion)(rel.TagName)(rel.Title),
+            })), delay(() => (!isNullOrWhiteSpace(rel.Body) ? singleton(createElement("pre", {
+                style: {
+                    margin: 0,
+                    marginTop: 4,
+                    padding: 10,
+                    maxHeight: 140,
+                    overflowY: "auto",
+                    backgroundColor: "#0e1013",
+                    borderRadius: 5,
+                    fontFamily: "var(--font-mono)",
+                    fontSize: 11 + "px",
+                    color: "var(--text-secondary)",
+                    whiteSpace: "pre-wrap",
+                },
+                children: rel.Body,
+            })) : empty())))));
+        })), ["children", reactApi.Children.toArray(Array.from(elems_3))])]))))))), delay(() => {
+            let matchValue_2, st;
+            return append((matchValue_2 = model.UpdateStatusMsg, (matchValue_2 == null) ? singleton(defaultOf()) : ((st = matchValue_2, singleton(createElement("div", {
+                style: {
+                    padding: ((10 + "px ") + 12) + "px",
+                    borderRadius: 6,
+                    backgroundColor: "rgba(232, 155, 60, 0.12)",
+                    border: (((1 + "px ") + "solid") + " ") + "rgba(232, 155, 60, 0.35)",
+                    fontFamily: "var(--font-mono)",
+                    fontSize: 11.5 + "px",
+                    color: "var(--text-primary)",
+                },
+                children: st,
+            }))))), delay(() => {
+                let elems_8, elems_6, elems_7;
+                return singleton(createElement("div", createObj(ofArray([["style", {
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 8 + "px ",
+                }], (elems_8 = [createElement("span", {
+                    className: "field-label",
+                    children: "Manual One-Line Update Commands",
+                }), createElement("div", createObj(ofArray([["style", {
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6 + "px ",
+                }], (elems_6 = [createElement("input", {
+                    className: "field-input",
+                    readOnly: true,
+                    value: "irm \"https://raw.githubusercontent.com/yargnad/Percadyn/main/install.ps1?auto=1\" | iex",
+                }), createElement("button", {
+                    className: "hw-btn sm",
+                    onClick: (_arg_3) => {
+                        dispatch(new Msg(94, ["Windows update command", "irm \"https://raw.githubusercontent.com/yargnad/Percadyn/main/install.ps1?auto=1\" | iex"]));
+                    },
+                    children: "Copy Win",
+                })], ["children", reactApi.Children.toArray(Array.from(elems_6))])]))), createElement("div", createObj(ofArray([["style", {
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6 + "px ",
+                }], (elems_7 = [createElement("input", {
+                    className: "field-input",
+                    readOnly: true,
+                    value: "curl -fsSL \"https://raw.githubusercontent.com/yargnad/Percadyn/main/install.sh?auto=1\" | bash",
+                }), createElement("button", {
+                    className: "hw-btn sm",
+                    onClick: (_arg_4) => {
+                        dispatch(new Msg(94, ["macOS/Linux update command", "curl -fsSL \"https://raw.githubusercontent.com/yargnad/Percadyn/main/install.sh?auto=1\" | bash"]));
+                    },
+                    children: "Copy Mac/Linux",
+                })], ["children", reactApi.Children.toArray(Array.from(elems_7))])])))], ["children", reactApi.Children.toArray(Array.from(elems_8))])]))));
+            }));
+        }));
+    })), ["children", reactApi.Children.toArray(Array.from(elems_9))])]))), createElement("div", createObj(ofArray([["className", "modal-footer"], (elems_11 = [createElement("span", {
+        style: {
+            fontFamily: "var(--font-mono)",
+            fontSize: 11 + "px",
+            color: "var(--text-secondary)",
+        },
+        children: (matchValue_3 = model.NativeHost, (matchValue_3 == null) ? "Connect local percadyn-host to enable 1-click auto-update" : ((h = matchValue_3, toText(printf("Host connected (%s v%s) — auto-update ready"))(h.Platform)(h.Version)))),
+    }), createElement("div", createObj(ofArray([["style", {
+        display: "flex",
+        gap: 8 + "px ",
+    }], (elems_10 = toList(delay(() => append(singleton(createElement("button", {
+        id: "btn-recheck-updates",
+        className: "hw-btn sm",
+        onClick: (_arg_5) => {
+            dispatch(new Msg(88, []));
+        },
+        children: model.IsCheckingUpdate ? "Checking..." : "↻ Check Again",
+    })), delay(() => ((model.NativeHost != null) ? singleton(createElement("button", {
+        id: "btn-trigger-autoupdate",
+        className: "hw-btn sm active-sage",
+        disabled: model.IsUpdating,
+        onClick: (_arg_6) => {
+            dispatch(new Msg(91, []));
+        },
+        children: model.IsUpdating ? "Updating..." : "⚡ Auto-Update & Relaunch",
+    })) : empty()))))), ["children", reactApi.Children.toArray(Array.from(elems_10))])])))], ["children", reactApi.Children.toArray(Array.from(elems_11))])])))], ["children", reactApi.Children.toArray(Array.from(elems_12))])])))], ["children", reactApi.Children.toArray(Array.from(elems_13))])])));
 }
 
 export function render(model, dispatch) {
@@ -458,6 +675,8 @@ export function render(model, dispatch) {
             return settingsModal(model, matchValue.fields[0], dispatch);
         case 3:
             return projectJsonModal(matchValue.fields[0], matchValue.fields[1], dispatch);
+        case 4:
+            return updateModal(model, dispatch);
         default:
             return defaultOf();
     }
