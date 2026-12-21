@@ -84,8 +84,8 @@ function fxSlotCard(catalog, targetTrackId, slot, dispatch) {
  * Right-hand Inspector Sidebar (Instrument synth/plugin + Modular FX Chain for selected Track or Master).
  */
 export function inspectorView(model, selectedTrack, dispatch) {
-    let elems_18, elems_1, elems, elems_17;
-    return createElement("aside", createObj(ofArray([["className", equals(model.ActiveMobileTab, new MobileTab(2, [])) ? "inspector-sidebar mobile-pane-active" : "inspector-sidebar"], (elems_18 = [createElement("div", createObj(ofArray([["className", "pane-header"], (elems_1 = [createElement("span", {
+    let elems_19, elems_1, elems, elems_18;
+    return createElement("aside", createObj(ofArray([["className", equals(model.ActiveMobileTab, new MobileTab(2, [])) ? "inspector-sidebar mobile-pane-active" : "inspector-sidebar"], (elems_19 = [createElement("div", createObj(ofArray([["className", "pane-header"], (elems_1 = [createElement("span", {
         className: "pane-title",
         children: "SIGNAL RACK",
     }), createElement("div", createObj(ofArray([["style", {
@@ -105,8 +105,8 @@ export function inspectorView(model, selectedTrack, dispatch) {
             dispatch(new Msg(55, [true]));
         },
         children: "Master",
-    })], ["children", reactApi.Children.toArray(Array.from(elems))])])))], ["children", reactApi.Children.toArray(Array.from(elems_1))])]))), createElement("div", createObj(ofArray([["className", "inspector-scroll"], (elems_17 = toList_1(delay(() => {
-        let elems_4, elems_2, elems_3, matchValue_1, elems_14, elems_12, elems_13, inst, metaOpt, paramDescs, m_1, elems_11, elems_6, elems_5, elems_10;
+    })], ["children", reactApi.Children.toArray(Array.from(elems))])])))], ["children", reactApi.Children.toArray(Array.from(elems_1))])]))), createElement("div", createObj(ofArray([["className", "inspector-scroll"], (elems_18 = toList_1(delay(() => {
+        let elems_4, elems_2, elems_3, matchValue_1, elems_15, elems_13, elems_14, inst, metaOpt, paramDescs, m_1, elems_12, elems_7, elems_6, elems_11;
         if (model.InspectorTargetMaster) {
             return append(singleton(createElement("div", createObj(ofArray([["className", "rack-module"], (elems_4 = [createElement("div", createObj(ofArray([["className", "rack-module-header"], (elems_2 = [createElement("span", {
                 className: "rack-module-title",
@@ -121,35 +121,39 @@ export function inspectorView(model, selectedTrack, dispatch) {
                 dispatch(new Msg(41, [v]));
             }), paramSlider("aux-rev-decay", "Aux Reverb Decay", 0.3, 6, 0.1, model.Project.Master.AuxReverbDecay, "s", false, (v_1) => {
                 dispatch(new Msg(42, [v_1]));
-            })], ["children", reactApi.Children.toArray(Array.from(elems_3))])])))], ["children", reactApi.Children.toArray(Array.from(elems_4))])])))), delay(() => append(map_1((fx) => fxSlotCard(model.PluginCatalog, undefined, fx, dispatch), model.Project.Master.FxChain), delay(() => singleton(createElement("button", {
-                id: "btn-add-master-fx",
-                className: "hw-btn",
-                style: {
-                    width: 100 + "%",
-                },
-                onClick: (_arg_3) => {
-                    dispatch(new Msg(80, ["__master__", false]));
-                },
-                children: "+ Add Master FX / Plugin",
-            }))))));
+            })], ["children", reactApi.Children.toArray(Array.from(elems_3))])])))], ["children", reactApi.Children.toArray(Array.from(elems_4))])])))), delay(() => {
+                let elems_5;
+                return append(singleton(createElement("div", createObj(ofArray([["className", "fx-rack-grid"], (elems_5 = toList_1(delay(() => map_1((fx) => fxSlotCard(model.PluginCatalog, undefined, fx, dispatch), model.Project.Master.FxChain))), ["children", reactApi.Children.toArray(Array.from(elems_5))])])))), delay(() => singleton(createElement("button", {
+                    id: "btn-add-master-fx",
+                    className: "hw-btn",
+                    style: {
+                        width: 100 + "%",
+                        flexShrink: 0,
+                    },
+                    onClick: (_arg_3) => {
+                        dispatch(new Msg(80, ["__master__", false]));
+                    },
+                    children: "+ Add Master FX / Plugin",
+                }))));
+            }));
         }
         else {
             const matchValue = selectedTrack;
             if (matchValue != null) {
                 const track = matchValue;
-                return append((matchValue_1 = track.Kind, (matchValue_1.tag === 1) ? singleton(createElement("div", createObj(ofArray([["className", "rack-module"], (elems_14 = [createElement("div", createObj(ofArray([["className", "rack-module-header"], (elems_12 = [createElement("span", {
+                return append((matchValue_1 = track.Kind, (matchValue_1.tag === 1) ? singleton(createElement("div", createObj(ofArray([["className", "rack-module"], (elems_15 = [createElement("div", createObj(ofArray([["className", "rack-module-header"], (elems_13 = [createElement("span", {
                     className: "rack-module-title",
                     children: "Audio Input Strip",
                 }), createElement("span", {
                     className: "format-tag audio",
                     children: "AUDIO",
-                })], ["children", reactApi.Children.toArray(Array.from(elems_12))])]))), createElement("div", createObj(ofArray([["className", "rack-module-body"], (elems_13 = [createElement("span", {
+                })], ["children", reactApi.Children.toArray(Array.from(elems_13))])]))), createElement("div", createObj(ofArray([["className", "rack-module-body"], (elems_14 = [createElement("span", {
                     style: {
                         fontSize: 11.5 + "px",
                         color: "var(--text-secondary)",
                     },
                     children: "Recorded takes route directly through the insert FX chain below.",
-                })], ["children", reactApi.Children.toArray(Array.from(elems_13))])])))], ["children", reactApi.Children.toArray(Array.from(elems_14))])])))) : ((inst = matchValue_1.fields[1], (metaOpt = findPluginMeta(model.PluginCatalog, inst.PluginId), (paramDescs = ((metaOpt != null) ? (!isEmpty(metaOpt.Parameters) ? ((m_1 = metaOpt, m_1.Parameters)) : map((tupledArg) => {
+                })], ["children", reactApi.Children.toArray(Array.from(elems_14))])])))], ["children", reactApi.Children.toArray(Array.from(elems_15))])])))) : ((inst = matchValue_1.fields[1], (metaOpt = findPluginMeta(model.PluginCatalog, inst.PluginId), (paramDescs = ((metaOpt != null) ? (!isEmpty(metaOpt.Parameters) ? ((m_1 = metaOpt, m_1.Parameters)) : map((tupledArg) => {
                     const k = tupledArg[0];
                     const v_2 = tupledArg[1];
                     return new PluginParameterDesc(k, k, 0, max(1, v_2 * 2), v_2, "");
@@ -157,25 +161,25 @@ export function inspectorView(model, selectedTrack, dispatch) {
                     const k = tupledArg[0];
                     const v_2 = tupledArg[1];
                     return new PluginParameterDesc(k, k, 0, max(1, v_2 * 2), v_2, "");
-                }, toList(inst.Params))), singleton(createElement("div", createObj(ofArray([["className", "rack-module"], (elems_11 = [createElement("div", createObj(ofArray([["className", "rack-module-header"], (elems_6 = [createElement("div", createObj(ofArray([["className", "rack-module-title"], (elems_5 = [createElement("span", {
+                }, toList(inst.Params))), singleton(createElement("div", createObj(ofArray([["className", "rack-module"], (elems_12 = [createElement("div", createObj(ofArray([["className", "rack-module-header"], (elems_7 = [createElement("div", createObj(ofArray([["className", "rack-module-title"], (elems_6 = [createElement("span", {
                     className: "led-dot amber",
                 }), createElement("span", {
                     children: inst.Name,
-                }), formatBadge(inst.Format)], ["children", reactApi.Children.toArray(Array.from(elems_5))])]))), createElement("button", {
+                }), formatBadge(inst.Format)], ["children", reactApi.Children.toArray(Array.from(elems_6))])]))), createElement("button", {
                     id: "btn-swap-instrument",
                     className: "hw-btn xs",
                     onClick: (_arg_4) => {
                         dispatch(new Msg(80, [track.Id, true]));
                     },
                     children: "Swap",
-                })], ["children", reactApi.Children.toArray(Array.from(elems_6))])]))), createElement("div", createObj(ofArray([["className", "rack-module-body"], (elems_10 = toList_1(delay(() => {
-                    let elems_9, elems_7, elems_8;
+                })], ["children", reactApi.Children.toArray(Array.from(elems_7))])]))), createElement("div", createObj(ofArray([["className", "rack-module-body"], (elems_11 = toList_1(delay(() => {
+                    let elems_10, elems_8, elems_9;
                     return append(equals(inst.Format, new PluginFormat(7, [])) ? singleton(createElement("div", createObj(ofArray([["style", {
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "space-between",
                         gap: 8 + "px ",
-                    }], (elems_9 = [createElement("span", {
+                    }], (elems_10 = [createElement("span", {
                         className: "lcd-label",
                         children: "MIDI CH",
                     }), createElement("select", createObj(ofArray([["className", "lcd-select"], ["value", int32ToString(inst.MidiChannel)], ["onChange", (ev) => {
@@ -187,33 +191,33 @@ export function inspectorView(model, selectedTrack, dispatch) {
                         if (matchValue_2[0]) {
                             dispatch(new Msg(46, [track.Id, matchValue_2[1]]));
                         }
-                    }], (elems_7 = toList_1(delay(() => map_1((ch) => createElement("option", {
+                    }], (elems_8 = toList_1(delay(() => map_1((ch) => createElement("option", {
                         value: int32ToString(ch),
                         children: toText(printf("Ch %d"))(ch),
-                    }), rangeDouble(1, 1, 16)))), ["children", reactApi.Children.toArray(Array.from(elems_7))])]))), createElement("select", createObj(ofArray([["className", "lcd-select"], ["value", defaultArg(inst.MidiOutputId, "")], ["onChange", (ev_1) => {
+                    }), rangeDouble(1, 1, 16)))), ["children", reactApi.Children.toArray(Array.from(elems_8))])]))), createElement("select", createObj(ofArray([["className", "lcd-select"], ["value", defaultArg(inst.MidiOutputId, "")], ["onChange", (ev_1) => {
                         const s_1 = ev_1.target.value;
                         dispatch(new Msg(47, [track.Id, isNullOrEmpty(s_1) ? undefined : s_1]));
-                    }], (elems_8 = toList_1(delay(() => append(singleton(createElement("option", {
+                    }], (elems_9 = toList_1(delay(() => append(singleton(createElement("option", {
                         value: "",
                         children: "Auto MIDI Port",
                     })), delay(() => collect((matchValue_3) => singleton(createElement("option", {
                         value: matchValue_3[0],
                         children: matchValue_3[1],
-                    })), model.MidiOutputs))))), ["children", reactApi.Children.toArray(Array.from(elems_8))])])))], ["children", reactApi.Children.toArray(Array.from(elems_9))])])))) : empty(), delay(() => collect((pd) => {
+                    })), model.MidiOutputs))))), ["children", reactApi.Children.toArray(Array.from(elems_9))])])))], ["children", reactApi.Children.toArray(Array.from(elems_10))])])))) : empty(), delay(() => collect((pd) => {
                         const curVal = defaultArg(tryFind_1(pd.Id, inst.Params), pd.DefaultValue);
                         const step = max(0.001, (pd.Max - pd.Min) / 200);
                         return singleton(paramSlider(toText(printf("inst-%s-%s"))(track.Id)(pd.Id), pd.Name, pd.Min, pd.Max, step, curVal, pd.Unit, true, (v_4) => {
                             dispatch(new Msg(45, [track.Id, pd.Id, v_4]));
                         }));
                     }, paramDescs)));
-                })), ["children", reactApi.Children.toArray(Array.from(elems_10))])])))], ["children", reactApi.Children.toArray(Array.from(elems_11))])]))))))))), delay(() => {
-                    let elems_15, arg_3;
+                })), ["children", reactApi.Children.toArray(Array.from(elems_11))])])))], ["children", reactApi.Children.toArray(Array.from(elems_12))])]))))))))), delay(() => {
+                    let elems_16, arg_3;
                     return append(singleton(createElement("div", createObj(ofArray([["style", {
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "space-between",
                         marginTop: 4,
-                    }], (elems_15 = [createElement("span", {
+                    }], (elems_16 = [createElement("span", {
                         className: "pane-title",
                         children: (arg_3 = (length(track.FxChain) | 0), toText(printf("FX CHAIN (%d)"))(arg_3)),
                     }), createElement("button", {
@@ -223,9 +227,9 @@ export function inspectorView(model, selectedTrack, dispatch) {
                             dispatch(new Msg(80, [track.Id, false]));
                         },
                         children: "+ Add FX / Plugin",
-                    })], ["children", reactApi.Children.toArray(Array.from(elems_15))])])))), delay(() => {
-                        let elems_16;
-                        return singleton(createElement("div", createObj(ofArray([["className", "fx-rack-grid"], (elems_16 = toList_1(delay(() => map_1((fx_1) => fxSlotCard(model.PluginCatalog, track.Id, fx_1, dispatch), track.FxChain))), ["children", reactApi.Children.toArray(Array.from(elems_16))])]))));
+                    })], ["children", reactApi.Children.toArray(Array.from(elems_16))])])))), delay(() => {
+                        let elems_17;
+                        return singleton(createElement("div", createObj(ofArray([["className", "fx-rack-grid"], (elems_17 = toList_1(delay(() => map_1((fx_1) => fxSlotCard(model.PluginCatalog, track.Id, fx_1, dispatch), track.FxChain))), ["children", reactApi.Children.toArray(Array.from(elems_17))])]))));
                     }));
                 }));
             }
@@ -233,7 +237,7 @@ export function inspectorView(model, selectedTrack, dispatch) {
                 return singleton(defaultOf());
             }
         }
-    })), ["children", reactApi.Children.toArray(Array.from(elems_17))])])))], ["children", reactApi.Children.toArray(Array.from(elems_18))])])));
+    })), ["children", reactApi.Children.toArray(Array.from(elems_18))])])))], ["children", reactApi.Children.toArray(Array.from(elems_19))])])));
 }
 
 /**
