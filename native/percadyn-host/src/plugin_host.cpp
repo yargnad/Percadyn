@@ -8,13 +8,20 @@
 #include <fstream>
 #include <iostream>
 #include <regex>
+#include <unordered_set>
 
 #if defined(_WIN32)
 #include <windows.h>
 using LibHandle = HMODULE;
-static LibHandle openSharedLib(const std::string &p) { return LoadLibraryA(p.c_str()); }
-static void *getSymbol(LibHandle h, const char *sym) { return reinterpret_cast<void *>(GetProcAddress(h, sym)); }
-static void closeSharedLib(LibHandle h) { if (h) FreeLibrary(h); }
+static LibHandle openSharedLib(const std::string &p) {
+    return LoadLibraryExA(p.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+}
+static void *getSymbol(LibHandle h, const char *sym) {
+    return reinterpret_cast<void *>(GetProcAddress(h, sym));
+}
+static void closeSharedLib(LibHandle h) {
+    if (h) FreeLibrary(h);
+}
 #else
 #include <dlfcn.h>
 using LibHandle = void *;
@@ -35,9 +42,17 @@ namespace percadyn {
 static std::string expandHome(const std::string &path) {
     if (!path.empty() && path[0] == '~') {
         const char *home = std::getenv("HOME");
+#if defined(_WIN32)
+        if (!home) home = std::getenv("USERPROFILE");
+#endif
         if (home) return std::string(home) + path.substr(1);
     }
     return path;
+}
+
+static std::string toLowerCopy(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return s;
 }
 
 static const void *clapHostGetExt(const clap_host_t *, const char *) { return nullptr; }
@@ -74,7 +89,7 @@ std::vector<std::string> PluginHost::supportedFormats() {
 #if defined(__APPLE__)
     return { "VST3", "AU", "CLAP", "LV2", "LADSPA" };
 #elif defined(_WIN32)
-    return { "VST3", "CLAP", "LV2" };
+    return { "VST3", "CLAP", "LV2", "LADSPA" };
 #else
     return { "VST3", "CLAP", "LV2", "LADSPA" };
 #endif
@@ -85,10 +100,10 @@ void PluginHost::scanClapDir(const std::string &rawDir) {
     fs::path dir(expandHome(rawDir));
     if (!fs::exists(dir, ec) || !fs::is_directory(dir, ec)) return;
 
-    for (const auto &entry : fs::recursive_directory_iterator(dir, ec)) {
+    for (const auto &entry : fs::recursive_directory_iterator(dir, fs::directory_options::skip_permission_denied, ec)) {
         if (ec) break;
         const auto p = entry.path();
-        if (p.extension() != ".clap") continue;
+        if (toLowerCopy(p.extension().string()) != ".clap") continue;
 
         fs::path binPath = p;
 #if defined(__APPLE__)
@@ -131,7 +146,6 @@ void PluginHost::scanClapDir(const std::string &rawDir) {
                             }
                         }
 
-                        // Instantiate briefly to query real parameter descriptors
                         if (factory->create_plugin) {
                             const clap_plugin_t *inst = factory->create_plugin(factory, &host, desc->id);
                             if (inst && inst->init && inst->init(inst)) {
@@ -171,11 +185,11 @@ void PluginHost::scanLadspaDir(const std::string &rawDir) {
     fs::path dir(expandHome(rawDir));
     if (!fs::exists(dir, ec) || !fs::is_directory(dir, ec)) return;
 
-    for (const auto &entry : fs::directory_iterator(dir, ec)) {
+    for (const auto &entry : fs::recursive_directory_iterator(dir, fs::directory_options::skip_permission_denied, ec)) {
         if (ec) break;
         const auto p = entry.path();
         if (!fs::is_regular_file(p, ec)) continue;
-        const auto ext = p.extension().string();
+        const auto ext = toLowerCopy(p.extension().string());
         if (ext != ".so" && ext != ".dylib" && ext != ".dll") continue;
 
         LibHandle lib = openSharedLib(p.string());
@@ -221,10 +235,10 @@ void PluginHost::scanLv2Dir(const std::string &rawDir) {
     fs::path dir(expandHome(rawDir));
     if (!fs::exists(dir, ec) || !fs::is_directory(dir, ec)) return;
 
-    for (const auto &entry : fs::directory_iterator(dir, ec)) {
+    for (const auto &entry : fs::directory_iterator(dir, fs::directory_options::skip_permission_denied, ec)) {
         if (ec) break;
         const auto p = entry.path();
-        if (!fs::is_directory(p, ec) || p.extension() != ".lv2") continue;
+        if (!fs::is_directory(p, ec) || toLowerCopy(p.extension().string()) != ".lv2") continue;
         fs::path manifest = p / "manifest.ttl";
         if (!fs::exists(manifest, ec)) continue;
 
@@ -249,57 +263,202 @@ void PluginHost::scanLv2Dir(const std::string &rawDir) {
     }
 }
 
+// Parse Steinberg VST3 3.7.5+ Contents/moduleinfo.json safely without loading binary DLLs
+static bool parseVst3ModuleInfo(const fs::path &bundleDir, const fs::path &binPath, std::vector<PluginRecord> &out) {
+    std::error_code ec;
+    fs::path infoPath = bundleDir / "Contents" / "Resources" / "moduleinfo.json";
+    if (!fs::exists(infoPath, ec)) {
+        infoPath = bundleDir / "Contents" / "moduleinfo.json";
+        if (!fs::exists(infoPath, ec)) return false;
+    }
+
+    std::ifstream f(infoPath);
+    if (!f) return false;
+    std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+
+    std::string vendor = "VST3 Vendor";
+    std::smatch vm;
+    std::regex vendorRe("\"Vendor\"\\s*:\\s*\"([^\"]+)\"");
+    if (std::regex_search(text, vm, vendorRe)) vendor = vm[1].str();
+
+    // Find Audio Module Class entries inside "Classes"
+    std::regex classRe("\\{[^{}]*\"Category\"\\s*:\\s*\"Audio Module Class\"[^{}]*\\}");
+    bool foundAny = false;
+    auto begin = std::sregex_iterator(text.begin(), text.end(), classRe);
+    auto end = std::sregex_iterator();
+    for (auto it = begin; it != end; ++it) {
+        std::string block = it->str();
+        std::smatch nm;
+        std::string name = bundleDir.stem().string();
+        if (std::regex_search(block, nm, std::regex("\"Name\"\\s*:\\s*\"([^\"]+)\""))) {
+            name = nm[1].str();
+        }
+        std::string cid = name;
+        if (std::regex_search(block, nm, std::regex("\"CID\"\\s*:\\s*\"([^\"]+)\""))) {
+            cid = nm[1].str();
+        }
+        bool isInst = block.find("Instrument") != std::string::npos || block.find("Synth") != std::string::npos;
+
+        PluginRecord rec;
+        rec.pluginId = "vst3." + cid;
+        rec.name = name;
+        rec.vendor = vendor;
+        rec.format = "VST3";
+        rec.isInstrument = isInst;
+        rec.category = isInst ? "VST3 Instrument" : "VST3 Effect";
+        rec.binaryPath = binPath.empty() ? bundleDir.string() : binPath.string();
+        out.push_back(std::move(rec));
+        foundAny = true;
+    }
+    return foundAny;
+}
+
+static fs::path resolveVst3Binary(const fs::path &bundlePath) {
+    std::error_code ec;
+    if (fs::is_regular_file(bundlePath, ec)) return bundlePath;
+    if (!fs::is_directory(bundlePath, ec)) return {};
+
+#if defined(__APPLE__)
+    fs::path macDir = bundlePath / "Contents" / "MacOS";
+    fs::path exact = macDir / bundlePath.stem();
+    if (fs::is_regular_file(exact, ec)) return exact;
+    if (fs::is_directory(macDir, ec)) {
+        for (const auto &e : fs::directory_iterator(macDir, ec)) {
+            if (fs::is_regular_file(e.path(), ec)) return e.path();
+        }
+    }
+#elif defined(_WIN32)
+    // Prefer architecture matching this host binary first, then fall back cleanly
+    std::vector<fs::path> archDirs = {
+        bundlePath / "Contents" / "x86_64-win",
+        bundlePath / "Contents" / "arm64ec-win",
+        bundlePath / "Contents" / "arm64-win"
+    };
+    for (const auto &ad : archDirs) {
+        if (!fs::is_directory(ad, ec)) continue;
+        fs::path exact = ad / (bundlePath.stem().string() + ".vst3");
+        if (fs::is_regular_file(exact, ec)) return exact;
+        for (const auto &e : fs::directory_iterator(ad, ec)) {
+            if (fs::is_regular_file(e.path(), ec) && toLowerCopy(e.path().extension().string()) == ".vst3") {
+                return e.path();
+            }
+        }
+    }
+#else
+    std::vector<fs::path> archDirs = {
+        bundlePath / "Contents" / "x86_64-linux",
+        bundlePath / "Contents" / "aarch64-linux"
+    };
+    for (const auto &ad : archDirs) {
+        if (!fs::is_directory(ad, ec)) continue;
+        fs::path exact = ad / (bundlePath.stem().string() + ".so");
+        if (fs::is_regular_file(exact, ec)) return exact;
+        for (const auto &e : fs::directory_iterator(ad, ec)) {
+            if (fs::is_regular_file(e.path(), ec) && toLowerCopy(e.path().extension().string()) == ".so") {
+                return e.path();
+            }
+        }
+    }
+#endif
+    return {};
+}
+
+static bool probeVst3FactorySafe(LibHandle lib, const fs::path &binPath, std::vector<PluginRecord> &out) {
+#if defined(_WIN32)
+    using InitDllFn = bool (*)(void);
+    using ExitDllFn = bool (*)(void);
+    auto initDll = reinterpret_cast<InitDllFn>(getSymbol(lib, "InitDll"));
+    auto exitDll = reinterpret_cast<ExitDllFn>(getSymbol(lib, "ExitDll"));
+    if (initDll) {
+        if (!initDll()) return false;
+    }
+#endif
+    bool foundAny = false;
+    auto getFactory = reinterpret_cast<VST3_GetPluginFactoryFn>(getSymbol(lib, "GetPluginFactory"));
+    if (getFactory) {
+        VST3_IPluginFactory *factory = getFactory();
+        if (factory && factory->vtbl) {
+            VST3_PFactoryInfo fi{};
+            if (factory->vtbl->getFactoryInfo) factory->vtbl->getFactoryInfo(factory, &fi);
+            int32_t count = factory->vtbl->countClasses ? factory->vtbl->countClasses(factory) : 0;
+            for (int32_t i = 0; i < count && i < 128; ++i) {
+                VST3_PClassInfo ci{};
+                if (factory->vtbl->getClassInfo && factory->vtbl->getClassInfo(factory, i, &ci) == 0) {
+                    if (std::strcmp(ci.category, "Audio Module Class") != 0) continue;
+                    PluginRecord rec;
+                    rec.pluginId = std::string("vst3.") + ci.name;
+                    rec.name = ci.name;
+                    rec.vendor = fi.vendor[0] ? fi.vendor : "VST3 Vendor";
+                    rec.format = "VST3";
+                    std::string lowerName = toLowerCopy(rec.name);
+                    rec.isInstrument =
+                        lowerName.find("synth") != std::string::npos ||
+                        lowerName.find("piano") != std::string::npos ||
+                        lowerName.find("drum") != std::string::npos ||
+                        lowerName.find("bass") != std::string::npos ||
+                        lowerName.find("sampler") != std::string::npos;
+                    rec.category = rec.isInstrument ? "VST3 Instrument" : "VST3 Effect";
+                    rec.binaryPath = binPath.string();
+                    out.push_back(std::move(rec));
+                    foundAny = true;
+                }
+            }
+            if (factory->vtbl->release) factory->vtbl->release(factory);
+        }
+    }
+#if defined(_WIN32)
+    if (exitDll) exitDll();
+#endif
+    return foundAny;
+}
+
 void PluginHost::scanVst3Dir(const std::string &rawDir) {
     std::error_code ec;
     fs::path dir(expandHome(rawDir));
     if (!fs::exists(dir, ec) || !fs::is_directory(dir, ec)) return;
 
-    for (const auto &entry : fs::recursive_directory_iterator(dir, ec)) {
+    std::vector<fs::path> bundles;
+    for (auto it = fs::recursive_directory_iterator(dir, fs::directory_options::skip_permission_denied, ec);
+         it != fs::recursive_directory_iterator(); it.increment(ec)) {
         if (ec) break;
-        const auto p = entry.path();
-        if (p.extension() != ".vst3") continue;
-
-        fs::path binPath = p;
-        if (fs::is_directory(p, ec)) {
-#if defined(__APPLE__)
-            binPath = p / "Contents" / "MacOS" / p.stem();
-#elif defined(_WIN32)
-            binPath = p / "Contents" / "x86_64-win" / (p.stem().string() + ".vst3");
-#else
-            binPath = p / "Contents" / "x86_64-linux" / (p.stem().string() + ".so");
-#endif
-        }
-        if (!fs::is_regular_file(binPath, ec)) continue;
-
-        LibHandle lib = openSharedLib(binPath.string());
-        if (!lib) continue;
-
-        auto getFactory = reinterpret_cast<VST3_GetPluginFactoryFn>(getSymbol(lib, "GetPluginFactory"));
-        if (getFactory) {
-            VST3_IPluginFactory *factory = getFactory();
-            if (factory && factory->vtbl) {
-                VST3_PFactoryInfo fi{};
-                if (factory->vtbl->getFactoryInfo) factory->vtbl->getFactoryInfo(factory, &fi);
-                int32_t count = factory->vtbl->countClasses ? factory->vtbl->countClasses(factory) : 0;
-                for (int32_t i = 0; i < count; ++i) {
-                    VST3_PClassInfo ci{};
-                    if (factory->vtbl->getClassInfo && factory->vtbl->getClassInfo(factory, i, &ci) == 0) {
-                        if (std::strcmp(ci.category, "Audio Module Class") != 0) continue;
-                        PluginRecord rec;
-                        rec.pluginId = std::string("vst3.") + ci.name;
-                        rec.name = ci.name;
-                        rec.vendor = fi.vendor[0] ? fi.vendor : "VST3 Vendor";
-                        rec.format = "VST3";
-                        rec.isInstrument = false;
-                        rec.category = "VST3 Audio Module";
-                        rec.binaryPath = binPath.string();
-                        catalog_.push_back(std::move(rec));
-                    }
-                }
-                if (factory->vtbl->release) factory->vtbl->release(factory);
+        const auto p = it->path();
+        if (toLowerCopy(p.extension().string()) == ".vst3") {
+            bundles.push_back(p);
+            // Do not descend inside a .vst3 bundle directory (prevents double-scanning Contents/x86_64-win/*.vst3)
+            if (fs::is_directory(p, ec)) {
+                it.disable_recursion_pending();
             }
         }
-        closeSharedLib(lib);
+    }
+
+    for (const auto &p : bundles) {
+        fs::path binPath = resolveVst3Binary(p);
+
+        // 1. Prefer crash-safe VST3 moduleinfo.json if present in the bundle
+        if (fs::is_directory(p, ec) && parseVst3ModuleInfo(p, binPath, catalog_)) {
+            continue;
+        }
+
+        // 2. Otherwise probe the native binary via GetPluginFactory()
+        if (!binPath.empty() && fs::is_regular_file(binPath, ec)) {
+            LibHandle lib = openSharedLib(binPath.string());
+            if (lib) {
+                bool ok = probeVst3FactorySafe(lib, binPath, catalog_);
+                closeSharedLib(lib);
+                if (ok) continue;
+            }
+        }
+
+        // 3. Fallback: still index discovered .vst3 bundle so user sees it even if arch-mismatched
+        PluginRecord rec;
+        rec.pluginId = "vst3.bundle." + p.stem().string();
+        rec.name = p.stem().string();
+        rec.vendor = "VST3 Bundle";
+        rec.format = "VST3";
+        rec.isInstrument = false;
+        rec.category = binPath.empty() ? "VST3 (Check Arch)" : "VST3 Audio Module";
+        rec.binaryPath = binPath.empty() ? p.string() : binPath.string();
+        catalog_.push_back(std::move(rec));
     }
 }
 
@@ -339,11 +498,35 @@ void PluginHost::scanAuSystem() {
 
 std::vector<PluginRecord> PluginHost::scanAll(const ScanPaths &paths) {
     catalog_.clear();
-    for (const auto &d : paths.clap) scanClapDir(d);
-    for (const auto &d : paths.ladspa) scanLadspaDir(d);
-    for (const auto &d : paths.lv2) scanLv2Dir(d);
-    for (const auto &d : paths.vst3) scanVst3Dir(d);
+
+    auto dedupePaths = [](const std::vector<std::string> &in) {
+        std::vector<std::string> out;
+        std::unordered_set<std::string> seen;
+        for (const auto &raw : in) {
+            std::string exp = expandHome(raw);
+            if (!exp.empty() && seen.insert(toLowerCopy(exp)).second) {
+                out.push_back(exp);
+            }
+        }
+        return out;
+    };
+
+    for (const auto &d : dedupePaths(paths.clap)) scanClapDir(d);
+    for (const auto &d : dedupePaths(paths.ladspa)) scanLadspaDir(d);
+    for (const auto &d : dedupePaths(paths.lv2)) scanLv2Dir(d);
+    for (const auto &d : dedupePaths(paths.vst3)) scanVst3Dir(d);
     scanAuSystem();
+
+    // Deduplicate discovered plugins by (format + pluginId)
+    std::vector<PluginRecord> uniqueCatalog;
+    std::unordered_set<std::string> seenIds;
+    for (auto &rec : catalog_) {
+        std::string key = rec.format + "::" + rec.pluginId;
+        if (seenIds.insert(key).second) {
+            uniqueCatalog.push_back(std::move(rec));
+        }
+    }
+    catalog_ = std::move(uniqueCatalog);
     return catalog_;
 }
 

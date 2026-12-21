@@ -74,13 +74,87 @@ static std::string serializePlugins(const std::vector<percadyn::PluginRecord> &p
     return oss.str();
 }
 
-static percadyn::ScanPaths defaultScanPaths(const fs::path &extraPluginRoot) {
+static std::vector<std::string> extractJsonStrArray(const std::string &body, const std::string &key) {
+    std::vector<std::string> out;
+    std::string needle = "\"" + key + "\"";
+    auto pos = body.find(needle);
+    if (pos == std::string::npos) return out;
+    pos = body.find('[', pos + needle.size());
+    if (pos == std::string::npos) return out;
+    auto end = body.find(']', pos + 1);
+    if (end == std::string::npos) return out;
+    std::string slice = body.substr(pos + 1, end - pos - 1);
+    size_t i = 0;
+    while (i < slice.size()) {
+        auto q1 = slice.find('"', i);
+        if (q1 == std::string::npos) break;
+        std::string cur;
+        size_t j = q1 + 1;
+        while (j < slice.size() && slice[j] != '"') {
+            if (slice[j] == '\\' && j + 1 < slice.size()) {
+                ++j;
+                if (slice[j] == '\\') cur.push_back('\\');
+                else if (slice[j] == '"') cur.push_back('"');
+                else if (slice[j] == '/') cur.push_back('/');
+                else cur.push_back(slice[j]);
+            } else {
+                cur.push_back(slice[j]);
+            }
+            ++j;
+        }
+        if (!cur.empty()) out.push_back(std::move(cur));
+        i = j + 1;
+    }
+    return out;
+}
+
+static percadyn::ScanPaths defaultScanPaths(const fs::path &extraPluginRoot, const std::string &jsonBody = "") {
     percadyn::ScanPaths sp;
-    sp.vst3 = { "/Library/Audio/Plug-Ins/VST3", "~/.vst3", "/usr/lib/vst3", "/usr/local/lib/vst3" };
+    sp.vst3 = {
+        "/Library/Audio/Plug-Ins/VST3", "~/.vst3", "/usr/lib/vst3", "/usr/local/lib/vst3",
+        "C:\\Program Files\\Common Files\\VST3",
+        "C:\\Program Files (x86)\\Common Files\\VST3"
+    };
     sp.au = { "/Library/Audio/Plug-Ins/Components", "~/Library/Audio/Plug-Ins/Components" };
-    sp.clap = { "/Library/Audio/Plug-Ins/CLAP", "~/.clap", "/usr/lib/clap", "/usr/local/lib/clap" };
-    sp.lv2 = { "/Library/Audio/Plug-Ins/LV2", "~/.lv2", "/usr/lib/lv2", "/usr/local/lib/lv2" };
-    sp.ladspa = { "/usr/lib/ladspa", "/usr/local/lib/ladspa", "~/.ladspa" };
+    sp.clap = {
+        "/Library/Audio/Plug-Ins/CLAP", "~/.clap", "/usr/lib/clap", "/usr/local/lib/clap",
+        "C:\\Program Files\\Common Files\\CLAP"
+    };
+    sp.lv2 = {
+        "/Library/Audio/Plug-Ins/LV2", "~/.lv2", "/usr/lib/lv2", "/usr/local/lib/lv2",
+        "C:\\Program Files\\Common Files\\LV2"
+    };
+    sp.ladspa = {
+        "/usr/lib/ladspa", "/usr/local/lib/ladspa", "~/.ladspa",
+        "C:\\Program Files\\Common Files\\LADSPA"
+    };
+
+#if defined(_WIN32)
+    if (const char *localApp = std::getenv("LOCALAPPDATA")) {
+        sp.vst3.push_back(std::string(localApp) + "\\Programs\\Common\\VST3");
+        sp.clap.push_back(std::string(localApp) + "\\Programs\\Common\\CLAP");
+    }
+    if (const char *appData = std::getenv("APPDATA")) {
+        sp.lv2.push_back(std::string(appData) + "\\LV2");
+    }
+    if (const char *commonFiles = std::getenv("COMMONPROGRAMFILES")) {
+        sp.vst3.push_back(std::string(commonFiles) + "\\VST3");
+        sp.clap.push_back(std::string(commonFiles) + "\\CLAP");
+        sp.lv2.push_back(std::string(commonFiles) + "\\LV2");
+    }
+#endif
+
+    if (!jsonBody.empty()) {
+        auto append = [](std::vector<std::string> &dst, const std::vector<std::string> &extra) {
+            dst.insert(dst.end(), extra.begin(), extra.end());
+        };
+        append(sp.vst3, extractJsonStrArray(jsonBody, "vst3"));
+        append(sp.au, extractJsonStrArray(jsonBody, "au"));
+        append(sp.clap, extractJsonStrArray(jsonBody, "clap"));
+        append(sp.lv2, extractJsonStrArray(jsonBody, "lv2"));
+        append(sp.ladspa, extractJsonStrArray(jsonBody, "ladspa"));
+    }
+
     if (!extraPluginRoot.empty()) {
         sp.clap.insert(sp.clap.begin(), (extraPluginRoot / "clap").string());
         sp.ladspa.insert(sp.ladspa.begin(), (extraPluginRoot / "ladspa").string());
@@ -314,7 +388,8 @@ int main(int argc, char **argv) {
             oss << "]}";
             payload = oss.str();
         } else if (path == "/api/plugins/scan") {
-            auto found = host.scanAll(defaultScanPaths(pluginRoot));
+            auto found = host.scanAll(defaultScanPaths(pluginRoot, body));
+            std::cout << "[percadyn-host] Scanned " << found.size() << " native plugins.\n" << std::flush;
             payload = serializePlugins(found);
         } else if (path == "/api/plugins/param") {
             std::string slotId = extractJsonStr(body, "slotId");
