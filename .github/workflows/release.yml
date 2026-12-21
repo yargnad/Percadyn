@@ -71,6 +71,8 @@ jobs:
           cmake --build native/build --config Release
           if [ -f native/build/percadyn-host ]; then
             ./native/build/percadyn-host --self-test
+          elif [ -f native/build/percadyn-host.exe ]; then
+            ./native/build/percadyn-host.exe --self-test
           else
             ./native/build/Release/percadyn-host.exe --self-test
           fi

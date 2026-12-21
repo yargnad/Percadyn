@@ -5,6 +5,13 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+foreach(CFG DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+  set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_${CFG} "${CMAKE_BINARY_DIR}")
+  set(CMAKE_LIBRARY_OUTPUT_DIRECTORY_${CFG} "${CMAKE_BINARY_DIR}")
+endforeach()
+
 # --- Native Cross-Platform Audio & Plugin Host Daemon (VST3 / AU / CLAP / LV2 / LADSPA) ---
 add_executable(percadyn-host
   percadyn-host/src/main.cpp
@@ -38,3 +45,14 @@ set_target_properties(percadyn_filter PROPERTIES
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins/ladspa"
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins/ladspa"
 )
+
+foreach(CFG DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+  set_target_properties(percadyn_warmth PROPERTIES
+    LIBRARY_OUTPUT_DIRECTORY_${CFG} "${CMAKE_BINARY_DIR}/plugins/clap"
+    RUNTIME_OUTPUT_DIRECTORY_${CFG} "${CMAKE_BINARY_DIR}/plugins/clap"
+  )
+  set_target_properties(percadyn_filter PROPERTIES
+    LIBRARY_OUTPUT_DIRECTORY_${CFG} "${CMAKE_BINARY_DIR}/plugins/ladspa"
+    RUNTIME_OUTPUT_DIRECTORY_${CFG} "${CMAKE_BINARY_DIR}/plugins/ladspa"
+  )
+endforeach()
