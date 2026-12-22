@@ -497,7 +497,7 @@ int main(int argc, char **argv) {
         ? ("http://percadyn.local:" + std::to_string(port))
         : ("http://127.0.0.1:" + std::to_string(port));
 
-    std::cout << "[percadyn-host] v1.3.0 listening on " << baseUrl
+    std::cout << "[percadyn-host] v1.3.1 listening on " << baseUrl
               << " (" << percadyn::PluginHost::platformName()
               << ", " << host.catalog().size() << " native plugins ready, "
               << persistedIgnored.size() << " ignored"
@@ -592,7 +592,7 @@ int main(int argc, char **argv) {
             auto oc = osc.config();
             std::ostringstream oss;
             oss << "{"
-                << "\"version\":\"1.3.0\","
+                << "\"version\":\"1.3.1\","
                 << "\"platform\":\"" << percadyn::PluginHost::platformName() << "\","
                 << "\"audioBackend\":\"native-host\","
                 << "\"scannedCount\":" << host.catalog().size() << ","
@@ -744,6 +744,8 @@ int main(int argc, char **argv) {
             << "Access-Control-Allow-Private-Network: true\r\n"
             << "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
             << "Access-Control-Allow-Headers: Content-Type\r\n"
+            << "Cache-Control: no-cache, no-store, must-revalidate\r\n"
+            << "Pragma: no-cache\r\n"
             << "Content-Type: " << contentType << "\r\n"
             << "Content-Length: " << payload.size() << "\r\n"
             << "Connection: close\r\n\r\n";

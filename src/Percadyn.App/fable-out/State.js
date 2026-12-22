@@ -3,8 +3,8 @@ import { lambda_type, array_type, class_type, tuple_type, list_type, record_type
 import { PluginPaths, ProjectMeta, AudioSettings, AudioClip, PluginSlot, InstrumentConfig, PluginFormat, TrackMixer, PcaGrid, CellState, TransportSettings, BrushTool, PlayDirection, VideoMasterConfig, PcaTrackConfig, MasterBus, TrackGroup, Track, TrackKind, ProjectDocument, AudioBackendMode_$reflection, OscSettings_$reflection, TriggerMode_$reflection, RuleKind_$reflection, VideoMasterConfig_$reflection, VideoTrackConfig_$reflection, ScaleKind_$reflection, PitchClass_$reflection, DiscoveredPlugin_$reflection, BrushTool_$reflection, PlayDirection_$reflection, ProjectDocument_$reflection } from "./Percadyn.Domain/Types.js";
 import { pollOscEvents, triggerNativeUpdate, checkLatestRelease, mutateIgnoredPlugins, scanPlugins, configureOsc, fetchIgnoredPlugins, checkHealth, setPluginParameter, sendOsc, ReleaseInfo_$reflection, HostStatus_$reflection } from "./Audio/NativeBridge.js";
 import { getMeters, downloadLatestWav, playAudioClip, startRecording, stopRecording, startVideoRecording, stopVideoRecording, resetStepIndex, stopTransport, updateTransportParams, startTransport, ensureContext, syncMixer, listMidiOutputs, listAudioDevices, triggerNote, MeterSnapshot_$reflection } from "./Audio/AudioBridge.js";
-import { toFloat64 } from "./fable_modules/fable-library-js.4.24.0/BigInt.js";
-import { utcNow, toUnixTimeMilliseconds } from "./fable_modules/fable-library-js.4.24.0/DateOffset.js";
+import { toInt32, toFloat64 } from "./fable_modules/fable-library-js.4.24.0/BigInt.js";
+import { toUnixTimeSeconds, utcNow, toUnixTimeMilliseconds } from "./fable_modules/fable-library-js.4.24.0/DateOffset.js";
 import { reverse, last, toArray as toArray_1, append, singleton, tryHead, tail, length, item, head, tryFindIndex, filter, iterate, mapIndexed, ofArray, tryFind, exists, map, cons, truncate, empty as empty_1, isEmpty } from "./fable_modules/fable-library-js.4.24.0/List.js";
 import { split, join, compare, isNullOrWhiteSpace, replace, printf, toText, substring } from "./fable_modules/fable-library-js.4.24.0/String.js";
 import { toArray, orElse, orElseWith, filter as filter_1, map as map_1, defaultArg, bind } from "./fable_modules/fable-library-js.4.24.0/Option.js";
@@ -1754,13 +1754,15 @@ export function update(msg, model) {
                 return [model, Cmd_ofEffect((dispatch_14) => {
                     const p_12 = checkHealth(model.Project.Audio.NativeHostUrl);
                     p_12.then((statusOpt_1) => {
+                        let arg_29;
                         if (statusOpt_1 == null) {
                             window.setTimeout(() => {
                                 dispatch_14(new Msg(124, []));
                             }, 2500);
                         }
                         else {
-                            window.location.reload();
+                            const bust = ~~toInt32(toUnixTimeSeconds(utcNow())) | 0;
+                            window.location.replace((arg_29 = window.location.origin, toText(printf("%s/?v=%d"))(arg_29)(bust)));
                         }
                     });
                 })];

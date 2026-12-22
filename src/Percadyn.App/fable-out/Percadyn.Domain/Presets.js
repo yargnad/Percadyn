@@ -8,7 +8,7 @@ import { equals, comparePrimitives, compareArrays } from "../fable_modules/fable
 import { ofSeq, ofList } from "../fable_modules/fable-library-js.4.24.0/Map.js";
 import { createEmpty, stampPattern, fromAsciiRows } from "./Margolus.js";
 
-export const appVersion = "1.3.0";
+export const appVersion = "1.3.1";
 
 export const githubRepo = "yargnad/Percadyn";
 

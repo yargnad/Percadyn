@@ -1605,7 +1605,9 @@ module State =
                         |> fun p ->
                             p.``then``(fun statusOpt ->
                                 match statusOpt with
-                                | Some _ -> Browser.Dom.window.location.reload()
+                                | Some _ ->
+                                    let bust = int (System.DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                                    Browser.Dom.window.location.replace(sprintf "%s/?v=%d" Browser.Dom.window.location.origin bust)
                                 | None ->
                                     Browser.Dom.window.setTimeout((fun () -> dispatch PollAfterUpdate), 2500) |> ignore)
                             |> ignore)

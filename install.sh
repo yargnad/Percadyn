@@ -203,6 +203,7 @@ log "Running native plugin host self-test..."
 
 # --- 5. Stage files into installation prefix ---
 log "Installing files to $INSTALL_ROOT ..."
+rm -rf "$INSTALL_ROOT/web"
 mkdir -p "$INSTALL_ROOT/web" "$INSTALL_ROOT/plugins" "$INSTALL_ROOT/schemas" "$INSTALL_ROOT/examples" "$BIN_DIR"
 
 cp "$BUILD_DIR/percadyn-host" "$INSTALL_ROOT/percadyn-host"
@@ -255,8 +256,8 @@ if [[ "$OS" == "Darwin" ]]; then
   <key>CFBundleName</key><string>Percadyn Studio</string>
   <key>CFBundleDisplayName</key><string>Percadyn Studio</string>
   <key>CFBundleIdentifier</key><string>dev.percadyn.studio</string>
-  <key>CFBundleVersion</key><string>1.3.0</string>
-  <key>CFBundleShortVersionString</key><string>1.3.0</string>
+  <key>CFBundleVersion</key><string>1.3.1</string>
+  <key>CFBundleShortVersionString</key><string>1.3.1</string>
   <key>CFBundleExecutable</key><string>percadyn-launcher</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -298,7 +299,7 @@ fi
 
 echo ""
 ok "============================================================"
-ok " Percadyn Studio v1.3.0 installed successfully!"
+ok " Percadyn Studio v1.3.1 installed successfully!"
 ok "============================================================"
 echo "  Launch CLI : $BIN_DIR/$APP_SLUG"
 echo "  Local URI  : $LOCAL_URI_STATUS"

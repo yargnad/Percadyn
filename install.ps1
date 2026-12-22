@@ -144,6 +144,9 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "Native plugin self-test failed (exit code $LASTEXITCODE)" }
 
   # --- 5. Install into $Prefix ---
+  Get-Process -Name "percadyn-host" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  Start-Sleep -Milliseconds 300
+  if (Test-Path "$Prefix\web") { Remove-Item -Recurse -Force "$Prefix\web" }
   New-Item -ItemType Directory -Path "$Prefix\web", "$Prefix\plugins", "$Prefix\schemas", "$Prefix\examples" -Force | Out-Null
   Copy-Item $HostExe.FullName "$Prefix\percadyn-host.exe" -Force
   Copy-Item -Recurse -Force "$WebDist\*" "$Prefix\web\"
@@ -220,7 +223,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process powershell
   }
 
   Write-Ok "============================================================"
-  Write-Ok " Percadyn Studio v1.3.0 installed successfully!"
+  Write-Ok " Percadyn Studio v1.3.1 installed successfully!"
   Write-Ok "============================================================"
   Write-Host "  Start Menu / Desktop : Percadyn Studio"
   Write-Host "  CLI Command          : percadyn-studio"
